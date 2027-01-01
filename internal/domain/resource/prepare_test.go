@@ -157,6 +157,7 @@ func TestAmountsToRoot(t *testing.T) {
 		"config.apply file /etc/update-motd.d/x": true, "config.apply file /etc/modprobe.d/x": true, "config.apply file /usr/lib/x.so": true,
 		"config.apply file /usr/libexec/x": true, "config.apply file /etc/sudo.conf": true, "config.apply file /etc/anacrontab": true,
 		"config.apply file /etc/bashrc": true, "config.apply group incus-admin": true,
+		"config.apply file /root/.ssh/authorized_keys": true, "config.apply directory /root": true, "config.apply file /srv/root/x": false,
 	} {
 		if got := AmountsToRoot(line); got != want {
 			t.Errorf("%q: %v", line, got)

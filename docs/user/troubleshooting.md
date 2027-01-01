@@ -59,6 +59,8 @@ docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt | op
 
 Then sign in with it: `machinarchy login NAME --ca-fingerprint FINGERPRINT`. The saved authority is replaced only after the sign-in has worked, and the old token of that server is removed. `machinarchy config show` shows the fingerprint you trust now.
 
+It also stops when your computer trusts the new signer. That can be a company proxy that opens the encryption: sign in from another network, or, if you accept that the proxy reads everything, give its certificate with `--ca-file`. Or the server has a public certificate now. Ask the person who runs it, and only then: `machinarchy login NAME --forget-ca`.
+
 ## Login fails with `Invalid credentials`
 
 The admin password from `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` applies only

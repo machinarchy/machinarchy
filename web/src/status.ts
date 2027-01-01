@@ -106,14 +106,18 @@ export function until(at: string, now = Date.now()): string {
 export const keyPending = (host: Host) =>
   host.status.conditions?.some((c) => c.type === "Ready" && c.status !== "True" && c.reason === "HostKeyPendingApproval") ?? false;
 
+function hostRank(host: Host): number {
+  const s = hostState(host);
+  return !s.needsYou ? 2 : s.lamp === "danger" ? 1 : 0;
+}
+
 // Needs you first (a check before a problem), then by name.
 export function compareHosts(a: Host, b: Host): number {
-  const rank = (h: Host) => {
-    const s = hostState(h);
-    return !s.needsYou ? 2 : s.lamp === "danger" ? 1 : 0;
-  };
-  return rank(a) - rank(b) || a.metadata.name.localeCompare(b.metadata.name);
+  return hostRank(a) - hostRank(b) || a.metadata.name.localeCompare(b.metadata.name);
 }
+
+/** The states as a column is sorted: needs you first, and equal ones together. */
+export const hostStateOrder = (host: Host): string => `${hostRank(host)} ${hostState(host).label}`;
 
 export function labelText(host: Host): string {
   return Object.entries(host.metadata.labels ?? {})

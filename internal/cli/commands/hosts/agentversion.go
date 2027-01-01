@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
@@ -24,6 +25,8 @@ type agentHosts struct {
 	// failed is set when they could not be read.
 	failed bool
 	byHost map[string]hostAgent
+	// update is the command for one that is behind, "" when none is.
+	update string
 }
 
 // loadAgents reads the agents only when one of the hosts is reached through an
@@ -82,11 +85,21 @@ func releaseTag(version string) string {
 	return "v" + version
 }
 
+// updateCommand updates an agent with the installer of the server, which holds
+// that release, else with the one from GitHub.
+func updateCommand(ctx context.Context, f *cli.Factory, client api.Client, tag string) string {
+	installer, target, err := serverInstaller(ctx, f, client)
+	if err != nil || installer == nil {
+		return updateAgentCommand(tag)
+	}
+	return installer.command(installer.knownCertificate(target), "", nil)
+}
+
 // updateAgentCommand runs the installer of that release without an install
 // blob: it replaces the program, keeps settings and identity, and restarts it.
 func updateAgentCommand(tag string) string {
-	return fmt.Sprintf("curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 "+
-		"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/%s/install.sh && sudo bash install.sh", tag)
+	return fmt.Sprintf(privateFolder+" curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 "+
+		"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/%s/install.sh && sudo bash install.sh)", tag)
 }
 
 // updateTag is the tag to update to, "" when no listed agent is behind.

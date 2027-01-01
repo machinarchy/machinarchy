@@ -248,7 +248,7 @@ var (
 	rootGroups = []string{"root", "sudo", "wheel", "admin", "docker", "lxd", "incus-admin", "libvirt", "disk", "shadow"}
 	rootFiles  = []string{"/etc/sudoers", "/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow", "/etc/crontab", "/etc/ld.so.preload", "/etc/ld.so.conf",
 		"/etc/profile", "/etc/environment", "/etc/bash.bashrc", "/etc/bashrc", "/etc/rc.local", "/etc/sudo.conf", "/etc/anacrontab"}
-	rootFolders = []string{"/etc/sudoers.d/", "/etc/systemd/", "/etc/cron.d/", "/etc/cron.hourly/", "/etc/cron.daily/", "/etc/cron.weekly/", "/etc/cron.monthly/",
+	rootFolders = []string{"/root/", "/etc/sudoers.d/", "/etc/systemd/", "/etc/cron.d/", "/etc/cron.hourly/", "/etc/cron.daily/", "/etc/cron.weekly/", "/etc/cron.monthly/",
 		"/etc/pam.d/", "/etc/ssh/", "/etc/ld.so.conf.d/", "/etc/profile.d/", "/etc/polkit-1/", "/etc/udev/", "/var/spool/cron/",
 		"/etc/init.d/", "/etc/apt/apt.conf.d/", "/etc/logrotate.d/", "/etc/update-motd.d/", "/etc/modprobe.d/", "/usr/lib/", "/usr/libexec/", "/lib/systemd/", "/usr/local/lib/systemd/", "/usr/local/bin/", "/usr/local/sbin/", "/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/"}
 )

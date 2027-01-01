@@ -1,18 +1,20 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, type RunPreview } from "../api";
+import { api, type Operation, type RunPreview } from "../api";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { environmentsOf, Where } from "../components/Where";
+import { useRunEvents } from "../live";
 import { compareHosts, hostState } from "../status";
 import { ApprovalBox, asksFirst, isBlocked } from "./ApprovalBox";
 import { Careful } from "./Careful";
 import { caution } from "./caution";
 import { shellWord, splitCommand, type StartCommand } from "./command";
 import { useForecast } from "./forecast";
-import { HowToRun, settle, type How, type Usual } from "./HowToRun";
+import { HowToRun, settle, usualConcurrency, type How, type Usual } from "./HowToRun";
+import { headline, hostsWord, names as namesOf, split } from "./outcome";
 import { RunProgress } from "./RunProgress";
 import {
   CANNOT_RUN,
@@ -31,8 +33,23 @@ import {
   useRunTargets,
   useSubmitRun,
 } from "./shared";
+import { runActive, shortRun } from "./states";
 import { paramsOf, pin, revisionQuery, WhatToRun, type Picked } from "./WhatToRun";
 import { WhereToRun } from "./WhereToRun";
+
+/** The form as a retry of this run fills it in. */
+function retryForm(run: Operation) {
+  const task = run.spec?.task;
+  const { concurrency } = run.spec ?? {};
+  const detach = task?.input?.detach ?? false;
+  const how: How = {
+    seconds: task?.timeoutSeconds?.toString(),
+    // The usual number stays unsaid, as when the run was started.
+    atOnce: concurrency && concurrency !== Math.min(run.status.targets.length, usualConcurrency(detach)) ? String(concurrency) : "",
+    watch: detach,
+  };
+  return { argv: task?.input?.argv ?? [], how, ids: split(run).again.map((t) => t.spec.hostId) };
+}
 
 export function RunDrawer({
   initialHostIds,
@@ -58,6 +75,9 @@ export function RunDrawer({
   const [reason, setReason] = useState("");
   const [ask, setAsk] = useState(false);
   const [open, setOpen] = useState<"what" | "where" | "how" | undefined>(command || templateId ? undefined : "what");
+  // The finished run whose failed hosts the form was filled in with.
+  const [failed, setFailed] = useState<Operation>();
+  const [byChoice, setByChoice] = useState(false);
   const confirmation = useConfirmation();
 
   const templates = useQuery({ queryKey: ["run-templates"], queryFn: api.runTemplates });
@@ -77,26 +97,39 @@ export function RunDrawer({
     .map((id) => hosts.find((h) => h.metadata.id === id) ?? everywhere.data?.find((h) => h.metadata.id === id))
     .filter((h) => h !== undefined)
     .sort(compareHosts);
-  const locked = picked.filter((h) => hostState(h).needsYou);
-  const able = picked.filter((h) => !hostState(h).needsYou);
+  // What goes out: the words of the box, or what the template makes of its values.
+  const typed = splitCommand(text);
+  // It stays a retry while the command and the kind of host do; anything else is a run of its own.
+  const before = failed && retryForm(failed);
+  const retry =
+    before && !template && !typed.open && typed.words.length === before.argv.length && typed.words.every((w, i) => w === before.argv[i]) && hostIds.every((id) => before.ids.includes(id))
+      ? before
+      : undefined;
+  // A host of a retry failed a moment ago, so what is known about it stops nothing: the server tries.
+  const isLocked = (h: (typeof picked)[number]) => !retry && hostState(h).needsYou;
+  const locked = picked.filter(isLocked);
+  const able = picked.filter((h) => !isLocked(h));
   // With no host picked, the run goes to the template's own target, held to the
   // hosts shown here.
   const standard = hostIds.length === 0 && spec?.targets !== undefined;
-  const targets = useRunTargets(standard ? spec.targets : pickedRule(able));
-  const running = standard ? (targets.preview.data?.hosts ?? []) : able.filter((h) => !targets.leftOutIds.has(h.metadata.id));
+  const asRetry = !!retry && hostIds.length > 0;
+  const targets = useRunTargets(standard ? spec.targets : asRetry ? { include: hostIds } : pickedRule(able), asRetry);
+  const running = standard || asRetry ? (targets.preview.data?.hosts ?? []) : able.filter((h) => !targets.leftOutIds.has(h.metadata.id));
 
   const queries = useQueryClient();
   const submit = useSubmitRun({
-    // The setup guide stops looking after a failed run; this wakes it.
-    // The reason belongs to the run that was sent, not to the next one.
     onSuccess: () => {
-      setReason("");
+      // The setup guide stops looking after a failed run; this wakes it.
       void queries.invalidateQueries({ queryKey: ["first-run"] });
+      if (asRetry) void queries.invalidateQueries({ queryKey: ["run-retries", failed?.id] });
     },
   });
 
-  // What goes out: the words of the box, or what the template makes of its values.
-  const typed = splitCommand(text);
+  const sent = submit.data;
+  const progress = useRunEvents(sent?.id);
+  // Until the stream says more, the answer to the submission.
+  const operation = progress.operation?.id === sent?.id ? (progress.operation ?? sent) : sent;
+
   const params = paramsOf(template && revision.data);
   const valueOf = (name: string, standardValue = "") => values[name] ?? standardValue;
   // An empty box means the parameter's default.
@@ -128,22 +161,31 @@ export function RunDrawer({
           ? `Under How, ${set.validSeconds ? `hosts at once is a number from 1 to ${set.most}` : "the time limit is a number from 1 to 86400"}.`
           : targets.gone.length > 0
             ? "Take the host that is gone off the list."
-            : (standard || able.length > 0) && targets.preview.isLoading
+            : (standard || able.length > 0 || asRetry) && targets.preview.isLoading
               ? "Finding the hosts…"
               : running.length === 0
-                ? "Pick at least one host."
+                ? asRetry
+                  ? targets.preview.error
+                    ? "The hosts could not be read."
+                    : targets.leftOut.length > 0
+                      ? "None of these hosts can run a program."
+                      : "None of these hosts is managed any more."
+                  : "Pick at least one host."
                 : targets.waiting
                   ? "Say above whether to leave hosts out."
                   : "";
 
   const rule = standard ? spec.targets : { include: running.map((h) => h.metadata.id) };
-  const forecast = useForecast(canRun && !cannot ? run : undefined, rule);
+  const forecast = useForecast(canRun && !cannot && !sent ? run : undefined, rule);
   const asks = asksFirst(forecast, ask);
   const guard = useGuard(submit, running);
   const ready = canRun && !cannot && !isBlocked(forecast) && !(guard.guarded.length > 0 && !confirmation.confirm.trim());
 
+  // With --retry-failed the CLI picks the same hosts by itself; anything changed is said in full.
+  const untouched =
+    asRetry && hostIds.length === retry.ids.length && how.seconds === retry.how.seconds && how.atOnce === retry.how.atOnce && how.watch === retry.how.watch && !reason.trim() && !ask;
   const names = quote(picked.map((h) => h.metadata.name).filter((_, i) => able.includes(picked[i])).join(",") || "HOST");
-  const cli = [
+  const inFull = [
     "machinarchy run",
     ...(template ? ["--template", quote(template.name), `--revision ${template.revision}`, ...Object.entries(given).map(([k, v]) => `--param ${quote(`${k}=${v}`)}`)] : []),
     !standard && `--on ${names}`,
@@ -157,14 +199,23 @@ export function RunDrawer({
   ]
     .filter(Boolean)
     .join(" ");
+  const cli = untouched ? `machinarchy run ${shortRun(failed!.id)} --retry-failed` : inFull;
 
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (!ready || submit.isPending) return;
+    setByChoice(ask && forecast.state === "said" && !forecast.run.needsApproval);
     submit.mutate(
       {
         ...run,
-        ...(targets.skipping ?? (standard ? { targets: spec.targets, expectTargetsHash: targets.preview.data?.targetsHash } : { hostIds: able.map((h) => h.metadata.id) })),
+        ...(asRetry
+          ? {
+              targets: { include: [...running, ...targets.leftOut.map((h) => ({ metadata: { id: h.hostId } }))].map((h) => h.metadata.id) },
+              expectTargetsHash: targets.preview.data?.targetsHash,
+              ...(targets.leftOut.length > 0 ? { skipUnsupported: true } : {}),
+              retryOf: failed!.id,
+            }
+          : (targets.skipping ?? (standard ? { targets: spec.targets, expectTargetsHash: targets.preview.data?.targetsHash } : { hostIds: able.map((h) => h.metadata.id) }))),
         // Left out, the server takes the template's own number.
         ...(!template || set.chosen ? { concurrency: set.concurrency } : {}),
         ...reasonBody(reason),
@@ -172,7 +223,7 @@ export function RunDrawer({
         ...confirmation.body,
       },
       // The hosts may have changed since they were shown.
-      { onError: () => void ((standard || targets.skipping) && targets.preview.refetch()) },
+      { onError: () => void ((standard || asRetry || targets.skipping) && targets.preview.refetch()) },
     );
   };
   const change = (next: () => void) => {
@@ -181,27 +232,66 @@ export function RunDrawer({
     next();
   };
 
+  // Back to the form. What was typed for one run only does not go into the next one.
+  const back = (nothingRan: boolean) => {
+    if (!nothingRan) {
+      setReason("");
+      setFailed(undefined);
+    }
+    confirmation.setConfirm("");
+    submit.reset();
+  };
+  const fill = (ids: string[], argv: string[], next: How) => {
+    back(false);
+    setHostIds(ids);
+    setText(argv.map(quote).join(" "));
+    setTemplate(undefined);
+    setValues({});
+    setHow(next);
+    setAsk(false);
+    setOpen(argv.length > 0 ? undefined : "what");
+  };
+  const again = (run: Operation) => {
+    const { ids, argv, how } = retryForm(run);
+    fill(ids, argv, how);
+    setFailed(run);
+  };
+
   const head = useVisibleHeight();
   const where = environmentsOf(running, environments);
   const about = caution(argv);
-  const count = `${running.length} ${running.length === 1 ? "host" : "hosts"}`;
+  const count = hostsWord(running.length);
+  const title = operation ? headline(operation) : asRetry ? "Retry" : "Run on hosts";
   const known = [...hosts, ...picked.filter((h) => !hosts.includes(h))];
 
   return (
-    <Dialog label="Run on hosts" className="drawer run-window" onClose={onClose}>
-      <header className="drawer-head" ref={head}>
-        <h2 className="heading">Run on hosts</h2>
-        <span className="small muted">{environment?.name}</span>
-        <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
-          <Icon name="close" />
-        </button>
-      </header>
-
-      {submit.data ? (
-        <RunProgress initial={submit.data} onAgain={() => submit.reset()} onLeave={onClose} />
+    <Dialog label="Run on hosts" className="drawer run-window" onClose={onClose} view={operation ? `${operation.id} ${operation.status.state === "CancelRequested" ? "stops" : runActive(operation.status.state) ? "goes on" : "ended"}` : "form"}>
+      {/* Always there and only the title, so that a change of state is read out once. */}
+      <span className="sr" role="status" ref={head}>
+        {operation && title}
+      </span>
+      {operation ? (
+        <RunProgress
+          key={operation.id}
+          operation={operation}
+          progress={progress}
+          byChoice={byChoice}
+          onBack={back}
+          onRetry={() => again(operation)}
+          onOther={(ids) => fill(ids, [], { atOnce: "" })}
+          onLeave={onClose}
+        />
       ) : (
         <form className="run-form" onSubmit={send}>
+          <header className="drawer-head">
+            <h2 className="heading">{title}</h2>
+            <span className="small muted">{environment?.name}</span>
+            <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+              <Icon name="close" />
+            </button>
+          </header>
           <div className="run-body">
+            {asRetry && <Again run={failed!} gone={targets.missing} />}
             <WhatToRun
               text={text}
               onText={(next) => change(() => setText(next))}
@@ -233,11 +323,13 @@ export function RunDrawer({
               picked={hostIds}
               onPicked={(ids) => change(() => setHostIds(ids))}
               standard={standard}
+              again={asRetry ? hostIds : undefined}
               open={open === "where"}
               onOpen={(yes) => setOpen(yes ? "where" : undefined)}
               onLeave={onClose}
             >
               {standard && targets.preview.error && <Failure title="Couldn't find the template's hosts" error={targets.preview.error} onRetry={() => void targets.preview.refetch()} />}
+              {asRetry && targets.preview.error && <Failure title="Couldn't find the hosts" error={targets.preview.error} onRetry={() => void targets.preview.refetch()} />}
               {locked.length > 0 && (
                 <div>
                   <LeftOutList hosts={locked.map((h) => ({ hostId: h.metadata.id, displayName: h.metadata.name, reason: hostState(h).label }))} />
@@ -290,6 +382,32 @@ export function RunDrawer({
         </form>
       )}
     </Dialog>
+  );
+}
+
+/** What a retry is, and which hosts it leaves out. */
+function Again({ run, gone }: { run: Operation; gone: string[] }) {
+  const { again, unknown, cancelled } = split(run);
+  const mayHaveRun = [...unknown, ...cancelled];
+  const noLonger = again.filter((t) => gone.includes(t.spec.hostId));
+  return (
+    <div className="run-again">
+      <Icon name="refresh" />
+      <div>
+        <strong>Again, only where it failed</strong>
+        <p className="small muted">This is a new run. The run before stays as it is.</p>
+        {mayHaveRun.length > 0 && (
+          <p className="small muted">
+            Left out, because the command may have run there: <span className="mono">{namesOf(mayHaveRun)}</span>
+          </p>
+        )}
+        {noLonger.length > 0 && (
+          <p className="small muted">
+            Left out, because no longer managed: <span className="mono">{namesOf(noLonger)}</span>
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -78,6 +78,30 @@ machinarchy login {server}
 machinarchy tokens revoke NAME
 ```
 
+### `auth.pin_ends`
+
+With --ca-file the authority saved for {server} is no longer the only one that counts.
+
+*Why:* Everything this computer trusts counts too, such as a company proxy that opens the encryption.
+
+*Next:*
+
+```text
+To trust only the server's own authority, stop here and use --ca-fingerprint.
+```
+
+### `auth.pin_unused`
+
+With --ca-file the authority saved for {server} at this address does not count for this sign-in, nor for the server it saves.
+
+*Why:* Everything this computer trusts counts too, such as a company proxy that opens the encryption.
+
+*Next:*
+
+```text
+To trust only the saved authority, stop here and sign in without --ca-file.
+```
+
 ### `auth.previous_sign_in_failures`
 
 {tries} failed since your last sign-in, with a wrong password or code.

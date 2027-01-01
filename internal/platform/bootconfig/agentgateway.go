@@ -39,6 +39,9 @@ type AgentGatewayConfig struct {
 	// setting MACHINARCHY_AGENT_GATEWAY_URL, else derived by WithURLFrom.
 	// Empty: clients use the address they reach the server at.
 	URL string
+	// PublicURL is MACHINARCHY_PUBLIC_URL as it was given, read also without
+	// mail: the web address a machine gets the agent from (ADR-135 §3).
+	PublicURL string
 	// GRPCClientCert says whether agents must present their client
 	// certificate (MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT, ADR-069):
 	// ClientCertOptional or ClientCertRequired. Unset (""), it is resolved by
@@ -160,7 +163,8 @@ func (c *Config) loadAgentGateway(get getter) error {
 	gateway = gateway.WithDefaults().WithClientCertDefault(c.Environment)
 	wrong.add(gateway.validateOwn(c.Environment))
 	// The public URL names the address for agents also where no mail is set up.
-	c.AgentGateway = gateway.WithURLFrom(get("MACHINARCHY_PUBLIC_URL"))
+	gateway.PublicURL = strings.TrimSpace(get("MACHINARCHY_PUBLIC_URL"))
+	c.AgentGateway = gateway.WithURLFrom(gateway.PublicURL)
 	return wrong.err()
 }
 

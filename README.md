@@ -147,19 +147,31 @@ Every step explained, with tab completion:
 
 Release binaries are `machinarchy-<os>-<arch>` for Linux, macOS and Windows
 (`.exe`), `amd64` and `arm64`, with a `checksums.txt` and a GitHub build
-attestation. Download the binary and
-`checksums.txt` from the [latest release](https://github.com/machinarchy/machinarchy/releases),
-then verify before installing (Linux; on macOS use `shasum -a 256 -c -`):
+attestation.
+
+On macOS and Linux, this downloads the
+[latest release](https://github.com/machinarchy/machinarchy/releases) to a private
+folder, checks the checksum and the attestation, and installs it only if both are
+right. The attestation needs the [GitHub CLI](https://cli.github.com/), signed in;
+[Install and start](docs/user/install-and-start.md#macos-and-linux) has the way without it.
 
 ```sh
-grep -E '  machinarchy-linux-amd64$' checksums.txt | sha256sum --check -
-gh attestation verify machinarchy-linux-amd64 --repo machinarchy/machinarchy \
-  --signer-workflow machinarchy/machinarchy/.github/workflows/release.yml
-sudo install -m 0755 machinarchy-linux-amd64 /usr/local/bin/machinarchy
-machinarchy version
+(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&
+os=$(uname -s | tr '[:upper:]' '[:lower:]') &&
+arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
+file=machinarchy-$os-$arch &&
+url=https://github.com/machinarchy/machinarchy/releases/latest/download &&
+curl -fsSLO "$url/$file" &&
+curl -fsSLO "$url/checksums.txt" &&
+grep "  $file\$" checksums.txt | shasum -a 256 -c - &&
+gh attestation verify "$file" --repo machinarchy/machinarchy \
+  --signer-workflow machinarchy/machinarchy/.github/workflows/release.yml &&
+sudo mkdir -p /usr/local/bin &&
+sudo install -m 0755 "$file" /usr/local/bin/machinarchy)
 ```
 
-On Windows, in PowerShell:
+On Windows, download the binary and `checksums.txt` from the latest release. Then,
+in PowerShell:
 
 ```powershell
 $file = 'machinarchy-windows-amd64.exe'

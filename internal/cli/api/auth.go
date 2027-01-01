@@ -29,6 +29,8 @@ type Endpoint struct {
 	// CAFile is a PEM file of extra certificate authorities to trust for this
 	// server only.
 	CAFile string
+	// CAOnly: only CAFile counts, not what the computer knows (ADR-136 §5).
+	CAOnly bool
 	// Authority, when set, is the only authority that counts for this server:
 	// neither CAFile nor what the computer knows (ADR-136).
 	Authority *Authority
@@ -39,7 +41,8 @@ type Endpoint struct {
 
 // httpClient builds the client for the endpoint: bounded, never following a
 // redirect (a password must not be replayed to another location). It trusts
-// Authority alone when there is one, else the system roots and the CA file.
+// Authority alone when there is one, else the CA file, with the system roots
+// unless CAOnly is set.
 // There is no way to switch certificate verification off.
 func (e Endpoint) httpClient() (*http.Client, error) {
 	client := &http.Client{
@@ -54,7 +57,7 @@ func (e Endpoint) httpClient() (*http.Client, error) {
 		pool.AddCert(e.Authority.certificate)
 		transport, err = trusting(pool)
 	} else {
-		transport, err = transportFor(e.CAFile)
+		transport, err = transportFor(e.CAFile, e.CAOnly)
 	}
 	if err != nil {
 		return nil, err
@@ -67,7 +70,7 @@ func (e Endpoint) httpClient() (*http.Client, error) {
 // transportOf is the transport of a target that names authorities.
 func transportOf(target profile.Target) (http.RoundTripper, error) {
 	if len(target.Authority) == 0 {
-		return transportFor(target.CAFile)
+		return transportFor(target.CAFile, target.CAOnly)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(target.Authority) {
@@ -78,28 +81,56 @@ func transportOf(target profile.Target) (http.RoundTripper, error) {
 }
 
 // transportFor returns a transport that trusts the system roots plus the CA
-// file, or nil (the default transport) when there is no file.
-func transportFor(caFile string) (http.RoundTripper, error) {
-	if caFile == "" {
+// file, or nil (the default transport) when there is no file. With only, it
+// trusts the file alone, and a file that is missing is an error.
+func transportFor(caFile string, only bool) (http.RoundTripper, error) {
+	if caFile == "" && !only {
 		return nil, nil
 	}
-
-	pem, err := os.ReadFile(caFile) // #nosec G304 -- the CA file the person chose with --ca-file
+	pool, err := trustedPool(caFile, only)
 	if err != nil {
-		return nil, clierr.Detailed(clierr.ExitUsage, fmt.Errorf("read the CA file %q: %w", caFile, err), "",
-			"Check the path, or sign in again with --ca-file.")
-	}
-	pool, err := x509.SystemCertPool()
-	if err != nil || pool == nil {
-		pool = x509.NewCertPool()
-	}
-	if !pool.AppendCertsFromPEM(pem) {
-		return nil, clierr.Detailed(clierr.ExitUsage, fmt.Errorf("the CA file %q holds no PEM certificate", caFile), "",
-			"Give a PEM file with the certificate of your server's CA.")
+		return nil, err
 	}
 
 	return trusting(pool)
 }
+
+// trustedPool is the authorities that count for a server: the CA file, if any,
+// and without only also the system roots.
+func trustedPool(caFile string, only bool) (*x509.CertPool, error) {
+	pool := x509.NewCertPool()
+	if !only {
+		if system, err := x509.SystemCertPool(); err == nil && system != nil {
+			pool = system
+		}
+	}
+	if caFile == "" && !only {
+		return pool, nil
+	}
+
+	pem, err := os.ReadFile(caFile) // #nosec G304 -- the CA file the person chose with --ca-file
+	if err != nil {
+		next := "Check the path, or sign in again with --ca-file."
+		if only {
+			next = pinnedFileNext
+		}
+
+		return nil, clierr.Detailed(clierr.ExitUsage, fmt.Errorf("read the CA file %q: %w", caFile, err), "", next)
+	}
+	if !pool.AppendCertsFromPEM(pem) {
+		next := "Give a PEM file with the certificate of your server's CA."
+		if only {
+			next = pinnedFileNext
+		}
+
+		return nil, clierr.Detailed(clierr.ExitUsage, fmt.Errorf("the CA file %q holds no PEM certificate", caFile), "", next)
+	}
+
+	return pool, nil
+}
+
+// pinnedFileNext does not name --ca-file, which would end the pin.
+const pinnedFileNext = "Sign in again with the fingerprint of the server's authority:\n  machinarchy login SERVER --ca-fingerprint FINGERPRINT"
 
 // clonedTransport is the default transport, with its proxy settings, to change.
 func clonedTransport() (*http.Transport, error) {

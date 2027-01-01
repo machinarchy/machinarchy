@@ -32,6 +32,9 @@ type Config struct {
 	Burst          int
 	// SecureCookie selects the name of the session cookie, as in JWTAuth.
 	SecureCookie bool
+	// Network says which client addresses share a bucket; nil means
+	// domain.ClientKey.
+	Network func(ip string) string
 }
 
 // Validate checks configuration parameters for logical errors or out-of-bounds values
@@ -74,6 +77,9 @@ func NewRateLimiter(cfg Config) (*RateLimiter, error) {
 		return nil, err
 	}
 
+	if cfg.Network == nil {
+		cfg.Network = domain.ClientKey
+	}
 	var seedBytes [8]byte
 	if _, err := rand.Read(seedBytes[:]); err != nil {
 		return nil, fmt.Errorf("initialize rate limiter shard hash: %w", err)
@@ -130,8 +136,7 @@ func (rl *RateLimiter) Stop() {
 
 // Middleware returns the Echo middleware function using this RateLimiter
 // instance. Each signed-in user, each API token and, for all other requests,
-// each client network (domain.ClientKey of the client address, so an IPv6
-// /64) has one token bucket. A request without a token is refused with 429 and
+// each client network (Config.Network of the client address) has one token bucket. A request without a token is refused with 429 and
 // a Retry-After of when the next token arrives; there is no escalating ban, so
 // a client that slows down is served again at once.
 //
@@ -141,7 +146,7 @@ func (rl *RateLimiter) Stop() {
 func (rl *RateLimiter) Middleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			network := domain.ClientKey(clientIP(c))
+			network := rl.config.Network(clientIP(c))
 			key, signedIn := network, false
 			credential, _ := tokenFromRequest(c, SessionCookieName(rl.config.SecureCookie))
 			hash := sha256.Sum256([]byte(credential))

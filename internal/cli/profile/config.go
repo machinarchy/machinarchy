@@ -79,6 +79,9 @@ type Server struct {
 	// CAFile is a PEM file of certificate authorities trusted for this server
 	// only (a private CA, or a self-signed certificate).
 	CAFile string `yaml:"ca-file,omitempty"`
+	// CAOnly: a fingerprint decided about CAFile, so for this server it counts
+	// alone, without what the computer trusts by itself (ADR-136 §5).
+	CAOnly bool `yaml:"ca-only,omitempty"`
 	// Env is the default environment name or ID for commands on this server.
 	Env string `yaml:"env,omitempty"`
 	// ProtectedEnvs are environments guarded locally: the CLI asks for the
@@ -213,7 +216,9 @@ func readDocument(path string) (File, error) {
 		if !serverNamePattern.MatchString(name) {
 			return File{}, clierr.Newf(clierr.ExitUsage, "Rename it in "+path+".", "%q is not a valid server name in the CLI config", name)
 		}
-		if err := ValidateServer(server.URL); err != nil {
+		// Only the form: an address that cannot be read is refused when it is
+		// used, so that it does not keep the other servers from working.
+		if _, err := parseServer(server.URL); err != nil {
 			return File{}, clierr.Detailed(clierr.ExitUsage, fmt.Errorf("server %q in the CLI config has an invalid URL", name), "", "machinarchy login "+"YOUR-SERVER-URL")
 		}
 	}
@@ -383,16 +388,30 @@ func (s *Store) RequestTimeout() (time.Duration, error) {
 	return timeout, nil
 }
 
-// ValidateServer accepts absolute HTTP or HTTPS API base URLs.
+// ValidateServer accepts absolute HTTP or HTTPS API base URLs whose host and
+// port can be read, and so be compared with those of the saved servers.
 func ValidateServer(server string) error {
+	parsed, err := parseServer(server)
+	if err != nil {
+		return err
+	}
+	if _, _, err := dialled(parsed); err != nil {
+		return clierr.Detailed(clierr.ExitUsage, fmt.Errorf("the name or the port of the API server %q cannot be read", parsed.Host), err.Error(), "")
+	}
+
+	return nil
+}
+
+// parseServer checks the form of an API base URL.
+func parseServer(server string) (*url.URL, error) {
 	parsed, err := url.Parse(strings.TrimSpace(server))
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" ||
 		(parsed.Scheme != "http" && parsed.Scheme != "https") ||
 		parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return clierr.Usagef("API server must be an absolute http:// or https:// URL without credentials, query, or fragment")
+		return nil, clierr.Usagef("API server must be an absolute http:// or https:// URL without credentials, query, or fragment")
 	}
 
-	return nil
+	return parsed, nil
 }
 
 // NormalizeURL turns what a person typed into an API base URL: https:// is

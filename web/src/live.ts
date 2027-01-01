@@ -10,24 +10,38 @@ import type { Operation, TargetOutput } from "./api";
 // How long to wait before opening a refused stream again, doubling.
 const RETRY_MIN = 1_000;
 const RETRY_MAX = 30_000;
+// A stream that ends as planned is back after about a second.
+const AWAY = 5_000;
 
 /**
  * Keeps an event stream open until the returned function is called. The
  * browser reconnects after a lost connection by itself, but gives up for good
  * (CLOSED) on a refusal such as a 429 or a proxy's 502; then this opens it again.
+ * away is called when the connection has been gone for some seconds.
  */
-function keepOpen(url: string, listen: (source: EventSource) => void, on: { open?: () => void; refused: () => void }) {
+function keepOpen(url: string, listen: (source: EventSource) => void, on: { open?: () => void; away?: () => void; refused: () => void }) {
   let source: EventSource;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let away: ReturnType<typeof setTimeout> | undefined;
   let delay = RETRY_MIN;
+  const back = () => {
+    clearTimeout(away);
+    away = undefined;
+  };
   const open = () => {
     source = new EventSource(url);
     source.onopen = () => {
       delay = RETRY_MIN;
+      back();
       on.open?.();
     };
     source.onerror = () => {
-      if (source.readyState !== EventSource.CLOSED) return;
+      if (source.readyState !== EventSource.CLOSED) {
+        // Each failed try of the browser is an error; the first one counts.
+        away ??= setTimeout(() => on.away?.(), AWAY);
+        return;
+      }
+      back();
       on.refused();
       timer = setTimeout(open, delay);
       delay = Math.min(delay * 2, RETRY_MAX);
@@ -37,6 +51,7 @@ function keepOpen(url: string, listen: (source: EventSource) => void, on: { open
   open();
   return () => {
     clearTimeout(timer);
+    back();
     source.close();
   };
 }
@@ -63,11 +78,13 @@ export interface RunProgress {
   operation?: Operation;
   output: Record<string, { stdout: string; stderr: string; truncated: boolean }>;
   finished: boolean;
-  /** The server refused the stream; it is opened again after a pause. */
+  /** The person may not see the output, or no longer: what is missing is not known. */
+  withheld: boolean;
+  /** Nothing new arrives: the connection is gone, or the server refused the stream. Both are tried again. */
   lost: boolean;
 }
 
-const idle: RunProgress = { output: {}, finished: false, lost: false };
+const idle: RunProgress = { output: {}, finished: false, withheld: false, lost: false };
 
 export function useRunEvents(id: string | undefined): RunProgress {
   const [progress, setProgress] = useState<RunProgress>(idle);
@@ -79,6 +96,10 @@ export function useRunEvents(id: string | undefined): RunProgress {
       source.addEventListener("operation", (event) => {
         const operation = JSON.parse((event as MessageEvent<string>).data) as Operation;
         setProgress((p) => ({ ...p, operation, lost: false }));
+      });
+      source.addEventListener("access", (event) => {
+        const { output } = JSON.parse((event as MessageEvent<string>).data) as { output: boolean };
+        setProgress((p) => ({ ...p, withheld: !output }));
       });
       // Each output event carries the whole kept text of one stream.
       source.addEventListener("output", (event) => {
@@ -97,6 +118,7 @@ export function useRunEvents(id: string | undefined): RunProgress {
     const setLost = (lost: boolean) => setProgress((p) => ({ ...p, lost }));
     return keepOpen(`/api/v1/managed/operations/${encodeURIComponent(id)}/events`, listen, {
       open: () => setLost(false),
+      away: () => setLost(true),
       refused: () => setLost(true),
     });
   }, [id]);

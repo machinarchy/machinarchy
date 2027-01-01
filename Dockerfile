@@ -54,16 +54,19 @@ ARG BUILD_TIME=unknown
 ENV CGO_ENABLED=0 GOFLAGS="-trimpath -buildvcs=false"
 ENV BUILDINFO=github.com/machinarchy/machinarchy/internal/platform/buildinfo
 
-# The pinned executor builds uploaded to SSH hosts (ADR-075 §2): exactly the
-# files of the agent release named in checksums.txt, refused on any mismatch.
+# The one agent release that this server hands to SSH hosts and to machines that
+# join (ADR-075 §2, ADR-135 §3): the packed files and the installer as they were
+# released, named in checksums.txt and refused on any mismatch. The program that
+# the list names too is in the packed file; the server checks it at the start.
 FROM --platform=$BUILDPLATFORM golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS executors
 WORKDIR /executors
 COPY internal/hostaccess/executor/checksums.txt /tmp/checksums.txt
-RUN while read -r _ name; do \
-      version=${name#machinarchy-agent_}; version=${version%%_*}; \
+RUN version=$(sed -n 's/^.*  machinarchy-agent_\(v[0-9.]*\)_linux_amd64\.tar\.gz$/\1/p' /tmp/checksums.txt) \
+    && grep -E '(\.tar\.gz|  install\.sh)$' /tmp/checksums.txt > /tmp/files.txt \
+    && while read -r _ name; do \
       wget -q -O "$name" "https://github.com/machinarchy/machinarchy-agent/releases/download/$version/$name" || exit 1; \
-    done < /tmp/checksums.txt \
-    && sha256sum -c /tmp/checksums.txt && chmod 0444 ./*
+    done < /tmp/files.txt \
+    && sha256sum -c /tmp/files.txt && chmod 0444 ./*
 
 FROM build AS build-server
 ARG MACHINARCHY_COMMAND=monolith

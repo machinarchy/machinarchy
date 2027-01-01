@@ -242,8 +242,8 @@ func TestHostsPrepareForLeavesOutAgentHosts(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	for _, request := range server.requests {
-		if strings.HasSuffix(request.Path, "/preview") && strings.Contains(string(request.Body), "h9") {
-			t.Errorf("asked for the agent host: %s", request.Body)
+		if strings.HasSuffix(request.Path, "/operations") && strings.Contains(string(request.Body), "h9") {
+			t.Errorf("looks at the agent host: %s", request.Body)
 		}
 	}
 }

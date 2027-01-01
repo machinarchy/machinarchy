@@ -248,12 +248,16 @@ func writePrepare(add func(text string, commands ...string), list *api.ImportRes
 	if len(one.Agent) > 0 {
 		commands = nil
 		for _, name := range one.AgentAssignments {
-			commands = append(commands, command("assignments allow-list %s", name))
+			format := "hosts prepare --for %s"
+			if slices.Contains(one.Assignments, name) {
+				format += " --access ENTRY" // it is for the hosts over SSH too
+			}
+			commands = append(commands, command(format, name))
 		}
 		verb := " have"
 		if len(one.Agent) == 1 {
 			verb = " has"
 		}
-		add(shared.Summarize(one.Agent, 5)+verb+" the agent: add the lines by hand there. What they are:", commands...)
+		add(shared.Summarize(one.Agent, 5)+verb+" the agent. An owner gets a command to paste there with:", commands...)
 	}
 }

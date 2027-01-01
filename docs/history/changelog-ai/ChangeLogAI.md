@@ -2,6 +2,158 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — Three tests that failed only in CI
+
+- The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.
+- `FuzzReadDocument` still asked for an address that can be connected to. Reading the config checks only the form on purpose, and `http://0` is refused when it is used. The target checks the same, and has this address as a seed.
+- The test of the install command looks for the mode `drwx------` of the private folder everywhere but on Windows, whose shells show no such mode.
+- Only tests changed. Affected: `internal/transport/http/agent_install_test.go`, `internal/cli/profile/fuzz_test.go`, `internal/cli/commands/hosts/installline_test.go`.
+
+Checks: both download tests failed in a Linux container as in CI; the install tests of the package pass there now, three times with the race detector. The tests of the two CLI packages, 20 seconds of the fuzz target, lint of the three packages and `go vet` for Windows pass. With the real limits, 5.3 MB arrived whole over lines of 1 Mbit/s, 400 and 256 kbit/s. Not run: the tests on Windows, the whole suite.
+
+## 2027-01-01 — A cancelled host is not marked as failed in the Run window
+
+- The red stripe of the page of a host also reached the cards of the Run window, because both use the class `bad`. It belongs to the host page alone now: in the Run window a cancelled host has the grey stripe, one with an unknown result the yellow, a failed one the red.
+- Affected: `web/src/styles.css`.
+
+Checks: all 663 web tests, type check and build pass. The four cards on a small page with the built styles, in a browser, dark, before and after. No test reads the styles. Not seen: a real cancelled run, the light theme.
+
+## 2027-01-01 — The README installs the CLI from a private folder
+
+- The steps for macOS and Linux are now the block of "Install and start" with the check of the attestation in it: they download to a private folder, stop at the first line that fails, and run as they are on both systems, amd64 and arm64.
+- `TestShellInstallSteps` runs this block too, with a stand-in for `gh`: right, a wrong checksum, no attestation.
+- Affected: `README.md`, `internal/cli/commands/install_unix_test.go`.
+
+Checks: the test failed on the steps of before and passes now; docs tests and lint of the package pass. Not run: a real download with the real `gh`.
+
+## 2026-12-31 — Quick clicks on "Cancel the run" cancel it
+
+- Every click that the Run window did not take started its half second again, so somebody who clicked **Cancel the run** every 300 ms never got through. That button no longer starts the time again: it works half a second after it came, however fast somebody clicks (found by the second review of 125.6b).
+- It sends one request. Before, it worked again until the server had said that the run is stopping, and each click sent another.
+- "Cancelling" counts as something new in the window. On a phone **Open the run page** moves to the spot of **Cancel the run** then, and the next click would have left the window.
+- Affected: `web/src/components/Dialog.tsx`, `web/src/run/RunDrawer.tsx`, `web/src/run/RunProgress.tsx`.
+
+Checks: a failing test first; then all web tests, type check, build and docs tests. In a browser with three throwaway SSH containers, dark, at 1280 and 390 px: 14 clicks 300 ms apart on **Cancel the run** (by script) sent one request after 0.6 seconds and stayed in the window; a double click with the mouse on **Retry** started nothing, and one on **Run** started one run, left nothing and cancelled nothing. Not run: lint (no Go changed), the end-to-end tests, a real phone, light.
+
+## 2026-12-31 — Four branches combined and tested together
+
+- Phases 125 (the Run window to its end, ADR-139), 137 (sorted tables, the keys, two small faults), 162 (a machine joins with one paste) and 166 (a confirmed authority counts alone) are on one branch, on top of 0.66.0. Conflicts were only in the changelog, the ADR index, the upgrade notes, `design-parity.md` and `web/src/news.ts`.
+- Five upgrade notes of phase 162 now say "next after 0.66.0", because 0.66.0 came out without them. What's new keeps three lines: the Run window, sorting, the keys.
+
+Checks, on the combined branch: all 662 web tests, type check, build, lint, `go vet` (the CLI also for Windows), `make fmt-check`; `make api-docs` changed nothing before the last merge, which touches no API; the full Go suite with race (`TestManagedFilesWithManyAssignments` passed its limit of 5 s while everything ran at once; the package passed alone, and the test takes as long as on `main`); `test/e2e` with race and agent 0.16.0 (7 passed; 4 skipped: RabbitMQ, the Caddy container, the root executor, system facts over SSH). Not run on the combined branch: PostgreSQL, RabbitMQ, HA, a browser, the tests on Windows, a real server.
+
+## 2026-12-31 — A confirmed fingerprint counts for every later command
+
+- After a sign-in with `--ca-fingerprint`, or `yes` at the first one, only the saved authority counts for the server's address, in every command (`ca-only` in `config.yaml`; ADR-136 §5). Before, what the computer trusts counted too. `--ca-file` and public certificates work as before. Servers saved earlier change at the next sign-in with the fingerprint.
+- New: `login NAME --forget-ca`, for a server that has a public certificate now.
+- The CLI says so before it asks for a password when `--ca-file` goes without the saved authority. Messages about such a server no longer advise `--ca-file`, except behind an `https://` proxy.
+- The alarm about a changed authority also comes when the certificate has another fault.
+- A certificate that changes between the check of the fingerprint and the sign-in stops the sign-in with a message of its own.
+- Addresses are compared as the connection reads them. A name, port or IP address that cannot be read so is refused when it is used (exit 2); a config that holds one still loads.
+- Credentials are removed when the authority of a server changes, and when a new server is saved under a name that has old ones.
+- An older CLI ignores `ca-only`, and drops it when it saves the config.
+- Affected: `internal/cli/api`, `internal/cli/profile`, `internal/cli/commands` (`account`, `settings`), `internal/cli/msg`, ADR-136, CLI specification, threat model, upgrade notes, user docs.
+
+Checks: the new tests failed before the change. The full suite with race (two tests of `internal/service` with time limits failed while the computer was busy, and the package passed alone), `test/e2e` with race and agent 0.16.0 (4 tests skipped), docs tests, `make lint`, `go vet` of the CLI for Windows, and the CLI by hand behind a local proxy. Not run: the tests on Windows, PostgreSQL, RabbitMQ, the Caddy container test, a real company proxy.
+
+## 2026-12-31 — ADR-139: the four open details are decided
+
+- The owner accepted them as proposed. An approval is refused once when the author's right went missing after the owner was shown the run. Requests that wait stay when the setting is turned off. Removing a member also cancels their rollouts and workflow runs that wait for a first approval. The limits of a token count, and a run that needs owner rights cannot be approved once its author is no longer an owner.
+- Nothing is built. Affected: `docs/adr/ADR-139-a-reader-asks-an-owner-starts.md`, the ADR index.
+
+Checks: docs tests. No code changed.
+
+## 2026-12-31 — ADR-139 changed: no templates at first, and the right is checked again
+
+- The owner decided two points that a review of the accepted text had found. Only a command can be asked for, because a reader cannot see which values a template asks for and a run does not keep them. Whether the author may run on each host is worked out again when an approval is shown and when it is given.
+- Four details stand in the ADR as proposals, marked as open: a right lost between showing and approving, the setting turned off while requests wait, rollouts and workflow runs of a removed member, and rights lost through a token or the role owner.
+- Nothing is built. Affected: `docs/adr/ADR-139-a-reader-asks-an-owner-starts.md`, the note in ADR-066, the ADR index.
+
+Checks: docs tests. No code changed.
+
+## 2026-12-31 — A lost connection is said while a run goes on
+
+- When the server or the network goes away, the Run window, the page of a run and **Collect details** say "Live updates are paused" after 5 seconds, and take it back when the connection returns. Before, only a refused stream was told, and the window went on saying "Running" (found by the review of 125.3).
+- A stream that ends as planned is back after about a second and is not told. The stream of the list of hosts connects again as before.
+- Affected: `web/src/live.ts`, `web/src/pages/CollectDetails.tsx`, `docs/user/web-ui.md`, `docs/developer/design-parity.md`.
+
+Checks: a failing test first; then all 636 web tests, type check, build, lint and docs tests, with the two fixes below. Not run: the end-to-end tests, all Go tests (only those of the changed package and of the routes), a real phone, a screen reader.
+
+In a browser with a server built from this branch and three throwaway SSH containers, for this entry and the two below: a double click on **Retry** and on **Run** in light at 1280 px and in dark at 390 px, there on the edge that lies over **Cancel the run**; Enter three times on **Retry**, then once on **Run**; the server stopped while a run went on, seen in light at 1280 px and in dark at 390 px, and started again; the role taken away while a run went on and while one waited, in dark at 390 px and light at 1280 px. Not seen in a browser: the lost connection in **Collect details**, the other pairs of theme and width.
+
+## 2026-12-31 — Output that is withheld is no longer told as "It printed nothing"
+
+- When somebody loses the right to see the output while the Run window or the page of a run is open, it says "You may not see the output". Before, it said that the hosts printed nothing, and the window put them into one card as equal (found by the review of 125.3). No output was shown to anybody who may not see it.
+- The stream of a run (`GET /api/v1/managed/operations/{id}/events`) says it in a new event: `access` with `{"output": true}` or `{"output": false}`, before the first `operation`. The web UI could tell it from the missing command today, but no longer when a reader can read the command of what they asked for (ADR-139 §7).
+- Clients that do not know the event ignore it.
+- Affected: `internal/transport/http/v1/managedresource/events.go`, `docs/api/`, `web/src/live.ts`, `web/src/run/`, `docs/user/web-ui.md`.
+
+Checks: failing tests first, then the Go tests of the package and of the routes, the web tests of runs, type check and docs tests. The browser: see the entry about lost updates.
+
+## 2026-12-31 — A double click in the Run window presses one button
+
+- **Retry on N hosts** and **Run on N hosts** stand on the same spot, so a double click started the new run before anybody could read the form. The same way a second click on **Run** left the window through **Open the run page**, or pressed **Cancel the run** on a phone (found by the review of 125.3).
+- When the Run window shows something new, it takes no click for half a second, and longer while somebody goes on clicking anywhere but on **Cancel the run**. After that the mouse, a finger and the keyboard work as before.
+- Affected: `web/src/components/Dialog.tsx`, `web/src/run/RunDrawer.tsx`.
+
+Checks: a failing test first, then the web tests of the Run window, type check and docs tests. The browser: see the entry about lost updates.
+
+## 2026-12-31 — Accepted: a reader may ask for a run
+
+- The owner accepted ADR-139 as proposed: any allowed command, off by default, no output for the person who asked, at most 5 requests waiting and 20 in 24 hours. Nothing is built yet.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests. Not run: anything else, since no code changed.
+
+## 2026-12-31 — Proposed: a reader may ask for a run
+
+- ADR-139 is a proposal for the owner to accept, change or reject; nothing is built. Somebody who may only look could ask for a run, and an owner decides whether it starts. It is off until it is turned on, for signed-in people and commands only, and shows the person whether it worked, not what it printed.
+- It says that a run that waits stays when its author is removed from the members, and proposes to cancel it. That is not changed here.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests. Not run: anything else, since no code changed.
+
+## 2026-12-31 — The Run window follows a run to its end
+
+- After the button the same window says what happens now (125.3): who has to say yes and until when; a bar and a line for each host with the output as it comes; and how it ended. Equal answers are one, with the names of the hosts. What failed comes first, in one card for each kind of failure, with the errors before the output. A host whose result is unknown is yellow and not counted as failed.
+- A run that is rejected, not answered in time or cancelled while the window is open says so in place of the waiting card. The design does not draw these three; they use the words of the run page, as the owner decided.
+- Cancelling a waiting run goes back to the filled-in form. Cancelling a running one keeps the window until it has ended.
+- **Retry on N hosts** fills in the form with the hosts that failed or timed out, and sends what the retry on the page of a run sends. Hosts with an unknown result, cancelled hosts and hosts that are no longer managed are left out and named. With another command or another host it is an ordinary new run.
+- A screen reader hears the title once for each change of state, and nothing for each line of output.
+- The reason stays in the form when nothing ran. The typed name of a protected environment is asked for again each time.
+- What's new: the line about the Run window now speaks of this; that a waiting workflow says which steps need care is no longer in it, because three short lines are the most.
+- Known limits: no time for each host, because the API has none. The page of a run keeps its own window for the retry.
+- Affected: `web/src/run/`, `web/src/styles.css`, `web/src/news.ts`, `docs/user/web-ui.md`, `docs/developer/design-parity.md`, `docs/design/README.md`.
+
+Checks: all 632 web tests (21 new), type check, `make fmt`, the docs tests. In a browser with a server built from this branch and three throwaway SSH containers: done, failed, timed out, nothing started, unknown after a host went away, waiting, approved and rejected by an owner in the CLI, not answered in time, cancelled while waiting and while running, and the retry. Dark at 1280 px: running, cancelled, failed, retry. Light at 1280 px: running, unknown. Light at 390 px: waiting, running, done, timed out, rejected, not answered in time. Dark at 390 px: failed, nothing started, retry. Not seen in a browser, only in tests: cancelled by somebody else while waiting, and the only owner who asks. Not run: the end-to-end tests, `make lint`.
+
+## 2026-12-31 — The keys that work, and a jump over the menu
+
+- `?` opens a window with the keys that work: in the whole web UI, in lists, and in the output of a run (137.2). In a field it is typed as before, and in an open window it opens nothing on top.
+- The first stop of Tab is **Skip to the page**. It is seen only while it has the focus, leads over the top bar and the menu, and does not change the address.
+- `[` and `?` now also work while a checkbox has the focus, for example after a host was ticked: nothing is typed there. Before, `[` did nothing then.
+- Affected: `web/src/components/Frame.tsx`, `web/src/components/Keys.tsx` (new), `web/src/styles.css`, `web/src/news.ts`, `docs/developer/design-parity.md`.
+
+Checks: the new tests failed before the change. All 629 web tests (with longer waits, because the computer was busy), type check, build, docs tests, `make fmt`, lint. In a browser with the made-up servers of the demo: the jump, also from a page that was scrolled down, and the window with the keys in both themes at 1280 and 390 px. Not run: a screen reader, a real server, race and end-to-end tests.
+
+## 2026-12-31 — Hosts and Runs can be sorted by a column
+
+- A click on the head of a column sorts by it, a second click turns it round, a third goes back to the start (137.1). The start is as before: who needs you first on Hosts, the newest first on Runs. Hosts, times and durations begin with the largest or newest; what has no value is last both ways, and equal rows keep the order of the start.
+- On a phone, where the heads are not all shown, one **Sort** field above the list has every order (chosen by the owner).
+- The order is in the address (`?sort=host`, `?sort=-took`), so a copied link opens the same list. It stays when the filters are cleared. The selected hosts follow it too. `aria-sort` names the one column that is sorted; on Runs this is **Started** from the start.
+- Runs are loaded 50 at a time and the server cannot sort them. While older ones are not loaded, the page says that only the loaded ones are sorted. Hosts says the same when it reaches the 2000 that it reads at most, which it did not say before.
+- Affected: `web/src/components/Table.tsx` (`useOrder`, `SortHead`, `SortField`), `web/src/pages/Hosts.tsx`, `web/src/pages/Runs.tsx`, `web/src/status.ts`, `web/src/api.ts`, `web/src/styles.css`, `web/src/news.ts`, `docs/developer/design-parity.md`.
+
+Checks: the new tests failed before the change. All 623 web tests (with longer waits, because the computer was busy), type check, build, docs tests, `make fmt`, lint. Looked at in a browser with the made-up servers of the demo, in both themes at 1280 and 390 px: both lists sorted, the widths of the columns do not change, no page is wider than the screen. The line about 2000 hosts is only tested. Not run: a real server, race and end-to-end tests.
+
+## 2026-12-31 — The role of a member can be read on a phone
+
+- **Members** on a phone (156.10): the whole role is shown. The buttons beside it took the room, so it was cut after three letters, and at 360 px nothing was left of it. Where both do not fit, the buttons now take a second line.
+- The line under the field for a fresh code has 8 px of room, so the blue ring of the field no longer touches it: in the dialogs of Members, and where the only owner confirms a change.
+- Affected: `web/src/styles.css`, `web/src/components/FreshCode.tsx`, `docs/developer/design-parity.md`, `docs/design/README.md`.
+
+Checks: measured in a browser before and after, with made-up members: the field of the role was 35 px wide at 360 px and is 112 px now, also beside "Lost their phone"; no page is wider than the screen. Looked at in both themes at 1280 and 390 px. No new web test, because the web tests do not read styles. All 611 web tests passed with longer waits (the computer was busy; with the normal waits 13 and 15 of them ran out of time), type check, build, docs tests, `make fmt`, lint. Not run: a real server, race and end-to-end tests.
+
 ## 2026-12-31 — The design shows the pages as they are built
 
 - `docs/design/` is exported again: 248 screens instead of 213. New are importing a file, one import, files, who may do what, your own rights, the two settings pages, your account on a phone, two-factor sign-in before and after it is on, the line about the last sign-in, two more answers of the Run window, and hosts that wait to be prepared.
@@ -71,6 +223,102 @@ Checks: measured in a browser with the made-up servers of the demo, 47.5 px at 1
 - Affected: `web/src/run/` (`WhatToRun.tsx`, `command.ts`), `web/src/news.ts`, `docs/user/web-ui.md`.
 
 Checks: the new test failed before the change; all 587 web tests (with longer waits, because the computer was busy), type check and docs tests pass. Looked at with the made-up servers of the demo in a browser, both themes at 1280 and 390 px. Not tried on a real server or a real phone.
+
+## 2026-12-31 — The CLI is installed from a private folder too
+
+- The same gap as finding S3: the commands for macOS and Linux saved the program in the current folder, where another local account that may write there could exchange it between the checksum and `sudo install`. They now use the private folder, which is removed at the end, after an error and after Ctrl-C.
+- This is the way with curl in **Get the CLI** and the block in `docs/user/install-and-start.md` and on the website. That block now also stops at the first line that fails.
+- A new test runs the block of the page with stand-ins for `curl` and `sudo`, and compares it with the one of the website.
+- Not changed: the way with a click, which takes the file from the person's own Downloads folder; Windows, where nothing runs as administrator; the CI example, which works in the runner's own folder.
+- Affected: `web/src/cli.ts`, `AddHostSteps.tsx`, `HostDetail.tsx`, `docs/user/install-and-start.md`, `site/index.html`, `internal/cli/commands/install_unix_test.go`.
+
+Checks: the new tests failed first; the full web run (594), tsc, the demo build, race tests of `internal/cli/commands` and `docs`, golangci-lint of `internal/cli/...`. By hand on Ubuntu 24.04 without network, with a stand-in for the download, pasted in bash, zsh and dash while another account writes to every file of that name it can reach: the right program was installed, nothing after a wrong checksum or Ctrl-C, and no folder was left. Looked at in a browser: the dialog in light and dark at 1280 px (at 390 px it shows no command), the website at 1280 px light and 390 px dark. Not run: a download from GitHub, the macOS command of the dialog in a terminal.
+
+## 2026-12-31 — The installer from GitHub runs from a private folder too
+
+- Follow-up to finding S3. The commands that fetch `install.sh` from GitHub saved it in the current folder before `sudo` ran it, so where another local account may write, that account could exchange it. They now use the same private folder, which is removed at the end, after an error and after Ctrl-C.
+- This is the command with an install blob (`--token-out`, `--agent-url`, a server that hands out no installer), the update hint of `hosts`, `hosts show` and the page of the host, and the uninstall steps in the user docs. With a blob file the command names `"$OLDPWD/agent.blob"`, the file in the folder where the person is.
+- Affected: `internal/cli/commands/hosts/`, `web/src/pages/AddHostSteps.tsx`, `HostDetail.tsx`, `docs/operator/agents.md`, `docs/user/remove-from-host.md`.
+
+Checks: the changed tests failed first (CLI and web); race tests of `internal/cli/...` and `docs`, golangci-lint of `internal/cli/...`, tsc. Web: 588 of 592 passed in the full run beside other checks, the other four pass alone. By hand on Ubuntu 24.04 without network, pasted in bash, zsh and dash, with another account that writes to every `install.sh` it can reach: that script never ran, the blob was read from the file and from the terminal, nothing was left, also after Ctrl-C. The real installer of 0.16.0 from a local copy: update, blob file up to the wait for a server, uninstall. Not run: a download from GitHub, a join with a blob, Debian and Alma, a look at the page in a browser.
+
+## 2026-12-31 — Small findings of the security review, and two older hints
+
+- 162.7b, N1: the event `executor.lines_issued` names what the owner added with `--allow` under `by_owner` (`by_owner_lines`), apart from what the assignments need (`added`). With many lines those of the owner come first.
+- N2: `docs/operator/agents.md` says that `validateOnly` shows an owner the lines without an event. N3 (the wrong Mbit/s) went with the limits of the downloads.
+- N4: a line for `/root/` or something in it is marked as "amounts to root", such as `config.apply file /root/.ssh/authorized_keys`. The mark is shown by `hosts prepare` for hosts over SSH and with the agent, in approvals and at `--for`; it refuses nothing.
+- The hint to update an agent (`hosts`, `hosts show`, the page of the host) is now the installer of the server without a token, and the one from GitHub only when the server hands out none. Two hints in `web/src/reasons.ts` name `hosts prepare` for hosts with the agent.
+- Not here: N5 (`/tmp` mounted `noexec`) belongs to the agent's repository.
+- Affected: `internal/service/managed_host_permissions.go`, `internal/domain/resource/allow_file.go`, `internal/cli/commands/hosts/`, `web/src/pages/HostDetail.tsx`, `AddHostSteps.tsx`, `web/src/reasons.ts`.
+
+Checks for the four entries of 162.7b together: the new tests failed first; race tests of `internal/transport/http/...`, `internal/service`, `internal/cli/...`, `internal/domain/...`, `internal/bootstrap`, `internal` and `docs` (`TestManagedFilesWithManyAssignments` went over its 5 s beside other tests and passes alone in 2.8 s), the rest of the suite without race, golangci-lint, `make api-compat`, the agent end-to-end tests with agent 0.16.0, the service tests of these lines on PostgreSQL. Web: 590 of 592 passed in the full run; the other two pass alone. The attacks of the report again on the finished code, and 200 machines at one address. By hand: lines for the root service pasted in zsh on Ubuntu 24.04, twice, the second time without a change; the audit event with `by_owner`; the page for a new host at 1280 and 390 px, light and dark. Not run: a real server, SELinux, arm64, the root service end-to-end test, the store tests on PostgreSQL (no store change), a second independent look at the fixes.
+
+## 2026-12-31 — The script that is compared cannot be exchanged
+
+- 162.7b, finding S3 of the security review. For a server with its own certificate the printed command saved `agent.sh` in the current folder. Where another local account may write, that account could own the file and exchange it after the checksum, before `sudo` ran it.
+- The command now starts with `(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&`: a folder that only this account can write to, removed at the end, after an error and after Ctrl-C. The person's shell stays in its folder. The same in the CLI, the web UI, `docs/operator/agents.md` and ADR-137 §2. When no such folder can be made, nothing runs.
+- Affected: `internal/cli/commands/hosts/installline.go`, `web/src/pages/AddHostSteps.tsx`.
+
+Checks: the changed tests failed first (CLI and web); the command is read the same by sh, bash, zsh and dash. By hand with agent 0.16.0 in containers with systemd (Debian 13, Ubuntu 24.04, Alma 9), pasted into a terminal with `sudo` asking: joined in bash, zsh and sh; the attack of the report, with another account that owns `agent.sh` in a shared folder and writes to every `agent.sh` it can reach, never ran its script; after success, a wrong checksum and Ctrl-C nothing was left in bash, zsh and dash. The first version left the folder after Ctrl-C in zsh and dash. Not run: SELinux, arm64.
+
+## 2026-12-31 — The install command never names another site
+
+- 162.7b, finding S2 of the security review. Without `MACHINARCHY_PUBLIC_URL` the server took the first allowed CORS origin when a request came to none of them. That can be another site which may only call the API, and the machine would have run its script as root.
+- An origin now counts only for a request that came to it. Otherwise the server uses `MACHINARCHY_PUBLIC_URL`, or hands out nothing and names the setting in its log; the CLI then prints the way with the installer from GitHub.
+- Affected: `internal/transport/http/agentinstall/agentinstall.go`, `agent_install.go`, `docs/operator/agents.md`, `threat-model.md`.
+
+Checks: the new test with the settings of the report failed first (it named `https://portal.partner.example`); tests of `internal/transport/http/...`, `internal/bootstrap` and `docs`, golangci-lint.
+
+## 2026-12-31 — A few addresses cannot stop new installations
+
+- 162.7b, finding S1 of the security review of 162.3 to 162.6. Four addresses with 600 connections each filled the common queue of downloads, and every other machine got 503. Now a network has at most 192 of the 2048 places in the queue, a free place goes to the network with the fewest downloads, and in a full queue a network with less waiting takes a place of the one with the most.
+- IPv6 counts by /48 for `/install/`, not /64. A download ends after 20 seconds without progress (before: 30), and one below 32 KiB a second is cut off while all places are taken and others wait; the installer goes on where it stopped.
+- The script has requests of its own, so asking for it no longer uses up those for the packed agent. The packed agent is limited to 600 requests and then one in two seconds, about 21 Mbit/s for each network (the comment said 20 but allowed 42: N3).
+- What remains stands in the threat model with measured numbers: refusals start above 2560 networks, and machines that share one address can still be held up by one of them.
+- Affected: `internal/transport/http/` (`agentinstall/limits.go`, `agent_install.go`, `server.go`, `middleware/ratelimit.go`), `docs/operator/agents.md`, `threat-model.md`.
+
+Checks: the new tests failed first (503 and 429). Race tests of `internal/transport/http/...`; golangci-lint. The attacks of the report against the real limits in a Linux container (`TestInstallUnderAttack`): 4 addresses with 600 connections, 40 and 20 IPv6 /64 with 64 each: every machine served at its first try in under a second. 40 addresses stalled, at 8 and at 40 KiB/s, 600 and 1500 addresses: served at the first try, after 20 seconds at most. 3000 addresses: two of four machines refused. 200 machines at one address with 5.3 MB each: 6 s, none broken off.
+
+## 2026-12-31 — What the root service may do stands readable in the line
+
+- 162.6 (ADR-137 §4, ADR-135 §5, amends ADR-133 §8). `hosts add NAME --agent --for ASSIGNMENT` adds `--allow 'LINE'` for each line the assignment needs. `hosts prepare NAME --for ASSIGNMENT` prints, for a host with the agent, the command with only the lines and no token, instead of refusing it; it needs no `--access` and no second owner, because root on the host pastes it.
+- New `POST /api/v1/managed/host-permissions`, for an owner in a login session. It works the lines out with the code of `hosts prepare` (no folder, no `exec.run`, no `executor.upgrade`, every host matched, a protected environment confirmed) and records `executor.lines_issued` for each host before it answers; without the record there is no answer.
+- The CLI refuses lines of a kind it does not know or with characters nobody sees, and marks lines that amount to root. Hosts over SSH and with the agent may stand in one `hosts prepare --for`; then the command goes to standard error.
+- A server that hands out no installer still gives the lines to add by hand. Import, `assignments plan` and the explanations name the new way.
+- Known limits: the assignment has to match the new host, else the host is added without a command and the answer says how to go on. An event holds up to 14 texts of 256 characters; of more lines it has the number, the SHA-256 and the assignment with its revision. The web UI does not offer the lines, and two hints in `web/src/reasons.ts` still name only the older ways (a separate step, because phase 156 works there).
+- Affected: `internal/service/managed_host_permissions.go`, `internal/cli/commands/hosts/` (`hostslines.go`, `hostsprepare.go`, `hostsagent.go`), store, API documentation, docs.
+
+Checks: the full suite (its only failure, the 600-line limit of `internal/domain/audit.go`, is fixed and that package passes); race tests of the changed packages; golangci-lint; `make api-compat`; govulncheck; `make smoke`; the agent end-to-end tests with agent 0.16.0, also the one with the root service; PostgreSQL store tests (the first run hit the total limit of ten minutes on a busy computer, with 30 minutes they pass) and the service tests of these lines. gosec names five constants, all from before. By hand with agent 0.16.0: the line pasted in bash (Debian 13) and zsh (Ubuntu 24.04), and on Alma 9 the join first and the lines after; a file name with a quote, a space and a dollar sign; lines and comments by hand stayed the same bytes; a second run did not touch the file; a bad line installed nothing on a new machine and changed nothing on a joined one; a configuration was planned and applied through the lines. The short HA test (`make test-ha-short`, agent 0.16.0) passed on the commit of this entry, after it was written. Not run: a real server, SELinux, arm64, the full HA test, an independent security review.
+
+## 2026-12-31 — One short line adds a host with the agent
+
+- 162.5 (ADR-137 §1 to §3). `hosts add NAME --agent` and `hosts enroll NAME` print `curl -fsS https://SERVER/install/agent.sh | sudo bash -s -- TOKEN`. For an IP address, an inner name, no HTTPS or a server trusted through a file or fingerprint they print three lines that save the script, compare its checksum and run it. `curl -k … | sudo bash` is never made; tests in the CLI and the web UI say so.
+- Before it prints, the CLI asks for the script as the machine will (no credential, no redirect) and warns when the address redirects, does not answer or gives something else; a certificate it does not know gives the three lines.
+- What the server names goes into a command for root, so the address, checksum and token must have an exact shape; else nothing is added.
+- The page **With an agent** now adds the host and shows the same command; "curl reports a certificate problem" shows the three lines. The token is kept in the open page only. An older server gets the CLI command as before.
+- `--token-out`, `--agent-url` and an older server still give the base64 block, and `-o json` has both.
+- Affected: `internal/cli/api/installer.go`, `internal/cli/commands/hosts/` (`installline.go`, `hostsagent.go`), `web/src/pages/AddHostSteps.tsx`, `web/src/api.ts`, `docs/operator/agents.md`, `docs/user/`, `docs/product/next.md`, upgrade notes.
+
+Checks: race tests of `internal/cli/...` and `docs`, golangci-lint on them, `tsc`, web build. The web tests passed once in full (591); other full runs lost one to six different tests to their time limit while the computer was busy, and those pass alone. The commands are read the same by sh, bash, zsh and dash. By hand against a server behind Caddy with its own authority, agent 0.16.0, containers with systemd: the one line pasted into a terminal in bash (Debian 13), zsh (Ubuntu 24.04) and sh (Alma 9) with `sudo` asking for its password; the three lines, also with a wrong checksum (nothing installed) and without the token (it asked, joined, and updated the second time); the short line with an unknown certificate (nothing installed). In a browser at 1280 and 390 px, light and dark, a host added on the page joined and turned healthy there. Not run: SELinux, a real server, an independent security review.
+
+## 2026-12-31 — The server hands out the installer and the agent
+
+- 162.4 (ADR-135 §3, ADR-137 §7). `GET /install/agent.sh` is the installer of the release in the image with this server's address, its address for agents, its public keys and the checksums filled in; `GET /install/machinarchy-agent_vX.Y.Z_linux_….tar.gz` is the packed file as released. No sign-in, 404 when agents are off or the name is another one, no redirect, no `Content-Encoding`, `Range` answered.
+- Each value is checked before it goes into the script. In production the address comes from the settings, never from the request. `GET /api/v1/agents/controller-key` says `installUrl` and `installSha256` of exactly the script that is handed out.
+- Downloads have limits of their own: 512 at once, 64 for one address, a turn within 45 seconds, 30 seconds without progress, 15 minutes in all; requests are counted apart from the API's.
+- Affected: `internal/transport/http/` (new package `agentinstall`, `agent_install.go`), `internal/bootstrap`, `internal/platform/bootconfig`, API docs, `docs/operator/agents.md`, `threat-model.md`, `settings.md`, `deploy.md`, upgrade notes.
+
+Checks: race tests of `internal/transport/http/...`, `internal/bootstrap`, `internal/platform/bootconfig`, `docs` and `internal`; the authorization matrix with both routes; golangci-lint on the changed packages; `make api-docs`, `make api-compat`. Measured: 200 machines at once with 5.3 MB each took 0.7 to 1.8 s on one computer, none broken off, and a page took 0.02 to 0.1 s meanwhile (median). By hand with the released agent 0.16.0 in containers with systemd: Debian 13, Ubuntu 24.04 and Alma 9 joined; Alma first needed `diffutils`, which the installer names. Not run: a real server, a slow line, arm64, an independent security review.
+
+## 2026-12-31 — The image carries one agent release, packed as it was published
+
+- 162.3 (ADR-135 §3). `internal/hostaccess/executor/checksums.txt` is now the `checksums.txt` of machinarchy-agent v0.16.0 as published (before: the two bare programs of v0.12.0). The image holds the two `.tar.gz` files and `install.sh`; `make executors` fetches the same.
+- At the start the server checks each file and the program inside each packed file against the list, and stops on any difference. It no longer packs the programs itself.
+- An SSH host gets the released file and takes the program out of it with `gzip`, `tail` and `head`; it needs no `tar`. `hosts prepare` does the same as root. The checksum of the program is still checked on the host.
+- Image (amd64): 70.7 MB before, 55.5 MB after; the folder of the agent went from 25.3 MB to 10.1 MB.
+- Upgrade notes: every SSH host gets the program once, and a folder of one's own needs the new files.
+
+Checks: race tests of `internal/hostaccess`, `internal/dispatch`, `docs` and `internal`; `go vet`; golangci-lint on the changed packages; `scripts/dev/test-download-executors.sh`; the files of a real `make executors` equal the release; `test/systemd/run.sh` with the released program; the root-executor e2e with agent 0.16.0. Six tests ran out of time while the computer was very busy (load above 100) and pass alone. `make test-ssh-reliability` reached 95.4 %, 98.8 % and, with less load, 99.3 % (wants 99 %); the code that connects did not change. Not run: zizmor of `make lint-workflows` (not installed; actionlint passes), `TestSystemFactsAreTheSameOverSSHAndAgent` (needs Linux), HA, an independent security review.
 
 ## 2026-12-31 — A page: remove Machinarchy from a host
 

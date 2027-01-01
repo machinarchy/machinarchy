@@ -145,7 +145,7 @@ The answer says what is left to do, with the commands: SSH keys to approve, serv
       machinarchy hosts prepare --for web-nginx --access ENTRY
 ```
 
-Only servers that lack a line are named, or ones of which Machinarchy knows nothing: it remembers the [allow list](../operator/execution.md#preparing-an-ssh-host) of each server from the last `hosts prepare` look or run. It does not see what is changed by hand on the server, so the date stands beside it, and the server itself decides what it allows. For a server with the agent the answer names `machinarchy assignments allow-list NAME`: its lines are added by hand. Saving never prepares a server.
+Only servers that lack a line are named, or ones of which Machinarchy knows nothing: it remembers the [allow list](../operator/execution.md#preparing-an-ssh-host) of each server from the last `hosts prepare` look or run. It does not see what is changed by hand on the server, so the date stands beside it, and the server itself decides what it allows. For a server with the agent the same command prints one to paste there; it needs `--access` only when servers over SSH are among them. Saving never prepares a server.
 
 `machinarchy imports` lists the imports, and `machinarchy imports show shop` shows its numbers and what belongs to it. A thing belongs to one import only. The server keeps the last 10 files of an import, encrypted.
 

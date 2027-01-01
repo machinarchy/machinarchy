@@ -197,8 +197,8 @@ fingerprint and the command that puts its public half on the machine. Or press
   a file on your computer, waits, and picks the key when it is there. A private key
   never goes through the browser.
 
-With no Hosts listed, the page also offers **Install an agent**, which shows the
-CLI command that adds an agent Host.
+With no Hosts listed, the page also offers **Install an agent**, which adds an
+agent Host.
 
 The menu on the left has **Hosts**, **Runs** and **Approvals**, then the groups
 **Automation** and **Configuration**. A group opens and closes; the group of your
@@ -246,7 +246,11 @@ With no Hosts yet, **Add host** opens a page instead of the dialog
 (`/hosts/new`): the machine, its key and its labels, and beside them a summary
 that says what is still missing and what happens when you press **Add the
 host**. **Install an agent** opens the same page on **With an agent**, which
-shows the CLI command to add an agent Host and waits for the agent to report in.
+adds the Host and shows what to run on the machine, with a token that works once.
+The page keeps the token only while it is open; for a new one use
+`machinarchy hosts enroll NAME`. **curl reports a certificate problem** shows the
+form for a server whose certificate the machine does not know. The page then
+waits for the agent to report in. An older server shows the CLI command instead.
 The dialog is for more SSH Hosts later.
 
 With no key yet, both start with **New key**. Other people see that an owner can
@@ -392,9 +396,38 @@ yes, the panel says so before you press. If the server cannot tell in advance,
 for example an older one, the panel says that and blocks nothing: the server
 decides when you press.
 
-The panel shows each Host's state, exit code and output, and **Cancel run**
-stops a run that has not finished. **Copy as CLI** copies the matching
-`machinarchy run` command; a phone does not show it.
+**Copy as CLI** copies the matching `machinarchy run` command; a phone does not
+show it.
+
+After you press the button, the same panel follows the run:
+
+- **Waiting for approval** says who can say yes and until when. Nothing has
+  started. **Copy a link for them** copies the address of the run's page.
+  **Cancel the run** takes you back to the filled-in form.
+- **Running on N hosts** has a line for each Host and the output as it comes. You
+  can close the panel: the run goes on. **Cancel the run** stops it; the panel
+  stays and shows which Hosts were done and which stopped. **Live updates are
+  paused** means that the server has not answered for 5 seconds; what you see may
+  be old until the line goes away by itself.
+- **Done on N hosts** shows the same answer only once, with the names of the Hosts
+  that gave it.
+- **Failed on N of M hosts** has a card for each kind of failure: the Hosts, the
+  exit code, what happened, and the output with the errors first. Hosts where it
+  worked are one line that opens. **Nothing started** means that no Host got the
+  command.
+- **Result unknown**, in yellow, means that the command may have run there. It does
+  not count as failed. Look at the Host before you run it again.
+- **You may not see the output** stands where the output is kept from you, for
+  example because somebody took your role away while the command ran. It may have
+  printed something, so such Hosts are never said to have answered the same.
+- **Rejected**, **Nobody answered in time** and **This run was cancelled** say that
+  nothing ran.
+
+**Retry on N hosts** fills in the form again with the Hosts that failed or timed
+out. Hosts with an unknown result, cancelled Hosts and Hosts that are no longer
+managed are left out and named. You can take Hosts out or change how it runs; with
+another command or another Host it is an ordinary new run. **Run something else**
+goes back to the form, still filled in.
 
 - **Show the output while it runs** (on by default) makes the run
   [detached](../operator/execution.md#detached-execution). It is always on for a
@@ -408,8 +441,8 @@ stops a run that has not finished. **Copy as CLI** copies the matching
   confirm it with a fresh code.
 - A run that needs a second person waits (see [run
   approval](../operator/execution.md#run-approval)). An owner sees it at the
-  bell. Machinarchy sends no message, so to be quicker press **Copy the link**
-  and send it to them yourself: it opens the page of the run, where they approve
+  bell. Machinarchy sends no message, so to be quicker press **Copy a link for
+  them** and send it to them yourself: it opens the page of the run, where they approve
   or reject it after signing in. In the CLI it is `machinarchy run ID --approve`.
 - If no answer came, the run may have been created all the same. Press **Run on
   N hosts** again without changing anything: it does not run twice. After a

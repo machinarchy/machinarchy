@@ -23,6 +23,8 @@ import { runActive, runLook, runTitle } from "../run/states";
 import { gib, used } from "../size";
 import { conditionText, hostProblem, hostState, keyPending, shortReason, via } from "../status";
 import { visible } from "../visible";
+import { privateFolder } from "../cli";
+import { installCommand, knownCertificate } from "./AddHostSteps";
 import { CollectDetails } from "./CollectDetails";
 import { may } from "../may";
 
@@ -436,6 +438,8 @@ function Details({ host, ready }: { host: Host; ready: boolean }) {
 function AgentVersion({ hostId }: { hostId: string }) {
   const agents = useQuery({ queryKey: ["agents"], queryFn: api.agents });
   const agent = agents.data?.find((a) => a.hostId === hostId && !a.revokedAt);
+  const behind = agent?.agentVersion !== undefined && !!agent.availableVersion;
+  const { data: server } = useQuery({ queryKey: ["agent-server"], queryFn: api.agentServer, retry: false, enabled: behind });
   if (!agent?.agentVersion) return null;
   // Only a release number goes into a command that runs as root.
   const newer = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(agent.availableVersion ?? "") ? agent.availableVersion : undefined;
@@ -454,7 +458,11 @@ function AgentVersion({ hostId }: { hostId: string }) {
       {newer && (
         <CopyCommand
           label="To update it, run this on the machine. Its settings and identity stay."
-          command={`curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/v${newer}/install.sh && sudo bash install.sh`}
+          command={
+            server?.installUrl && server.installSha256
+              ? installCommand({ url: server.installUrl, sha256: server.installSha256 }, "", knownCertificate(server.installUrl))
+              : `${privateFolder} curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/download/v${newer}/install.sh && sudo bash install.sh)`
+          }
         />
       )}
     </div>

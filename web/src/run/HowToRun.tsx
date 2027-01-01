@@ -9,6 +9,9 @@ const MAX_ATTACHED_CONCURRENCY = 20;
 const MAX_DETACHED_CONCURRENCY = 200;
 const MAX_SECONDS = 86_400;
 
+/** How many hosts at once when nobody says a number. */
+export const usualConcurrency = (detach: boolean) => (detach ? MAX_DETACHED_CONCURRENCY : ATTACHED_CONCURRENCY);
+
 /** What was typed; undefined is the usual value. */
 export interface How {
   seconds?: string;
@@ -33,7 +36,7 @@ export function settle(how: How, usual: Usual, hosts: number) {
   const forced = timeout > ATTACHED_MAX_SECONDS;
   const detach = forced || (how.watch ?? !usual.attempts);
   const most = detach ? MAX_DETACHED_CONCURRENCY : MAX_ATTACHED_CONCURRENCY;
-  const standard = Math.min(usual.concurrency ?? (detach ? MAX_DETACHED_CONCURRENCY : ATTACHED_CONCURRENCY), most);
+  const standard = Math.min(usual.concurrency ?? usualConcurrency(detach), most);
   const validAtOnce = how.atOnce === "" || whole(how.atOnce, most);
   const chosen = how.atOnce !== "" && validAtOnce ? Number(how.atOnce) : undefined;
   return {

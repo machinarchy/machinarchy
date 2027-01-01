@@ -306,17 +306,28 @@ func trustedByTheComputer(t *testing.T, authority ownAuthority) {
 
 // A certificate the computer trusts and that does not lead to what the server
 // hands out: the flag would pass without having checked anything, so it stops.
-// A Caddy that once had an authority of its own still hands that one out.
+// A Caddy that once had an authority of its own still hands that one out, but so
+// does a proxy that opens the encryption: then the flag is not called needless.
 func TestLoginWithAFingerprintThatIsNotNeeded(t *testing.T) {
 	authority, unused := newOwnAuthority(t), newOwnAuthority(t)
 	trustedByTheComputer(t, authority)
-	for name, offer := range map[string][]byte{"nothing offered": nil, "an unused authority": unused.PEM()} {
+	for name, test := range map[string]struct {
+		offer []byte
+		code  int
+		says  string
+	}{
+		"nothing offered":     {nil, clierr.ExitUsage, "--ca-fingerprint is not needed"},
+		"an unused authority": {unused.PEM(), clierr.ExitUnavailable, "opens the encryption"},
+	} {
 		t.Run(name, func(t *testing.T) {
-			server := newOwnServer(t, authority, offer)
+			// A name that should have a public certificate.
+			called(t, "ops.example.com")
+			server := startOwnAuthServer(t, authority, test.offer, &x509.Certificate{DNSNames: []string{"ops.example.com"}})
+			server.URL = strings.Replace(server.URL, "127.0.0.1", "ops.example.com", 1)
 			path := configPath(t)
 			got := runAuth(t, authRun{stdin: testPassword + "\n", config: path},
 				passwordLogin(server.URL, "--ca-fingerprint", unused.fingerprint())...)
-			if got.code != clierr.ExitUsage || !strings.Contains(got.stderr, "--ca-fingerprint is not needed") {
+			if got.code != test.code || !strings.Contains(got.stderr, test.says) {
 				t.Fatalf("result = %+v", got)
 			}
 			nothingSecretSent(t, server)

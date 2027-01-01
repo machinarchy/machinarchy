@@ -199,11 +199,11 @@ var errorExplanations = map[ErrorClass]Explanation{
 
 	// Privileged tasks: the root service answers with these, on SSH and agent Hosts.
 	"privileged_executor_missing": {Summary: "The host has no root service.", Ran: RanNo,
-		Why: "Tasks that need root go through it, and it is not installed.", Next: "Ask an owner to install it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (an agent host: install.sh --privileged).", Command: showHost},
+		Why: "Tasks that need root go through it, and it is not installed.", Next: "Ask an owner to install it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (for a host with the agent leave --access out: it prints a command to paste there).", Command: showHost},
 	"privileged_executor_denied": {Summary: "The host's root service does not accept this user.", Ran: RanNo,
 		Why: "The agent or sign-in user is not in the machinarchy-exec group.", Next: "Add it to the group on the host, sign it in again, then run it again.", Command: retryFailed},
 	"task_not_allowed_on_host": {Summary: "The host does not allow this task.", Ran: RanNo,
-		Why: "Its list /etc/machinarchy/executor/allow does not name it.", Next: "Ask an owner to add it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (without an assignment, --allow TASK). On an agent host, add the line to that list by hand. Then run it again.", Command: retryFailed},
+		Why: "Its list /etc/machinarchy/executor/allow does not name it.", Next: "Ask an owner to add it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (without an assignment, --allow TASK). For a host with the agent leave --access out: it prints a command to paste there. Then run it again.", Command: retryFailed},
 	"privileged_reply_lost": {Summary: "The host's root service did not answer.", Ran: RanUnknown,
 		Why: "The task was handed over, and no result came back.", Next: lookFirst, Command: showOutput},
 	"unavailable": {Summary: "The host's root service could not start the task.", Ran: RanNo,
@@ -332,7 +332,7 @@ var hostExplanations = map[string]Explanation{
 	"ExecutorProtocolUnsupported": {Summary: "The host's helper program does not match this server.",
 		Why: "The two are from different releases.", Next: "Ask whoever runs the server to check its release and builds.", Command: showHost},
 	"RootExecutorMissing": {Summary: "Tasks that need root cannot run on this host.",
-		Why: "It has no root service.", Next: "Ask an owner to install it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (an agent host: install.sh --privileged).", Command: showHost},
+		Why: "It has no root service.", Next: "Ask an owner to install it: machinarchy hosts prepare --for ASSIGNMENT --access ENTRY (for a host with the agent leave --access out: it prints a command to paste there).", Command: showHost},
 	"RootExecutorDenied": {Summary: "Tasks that need root cannot run on this host.",
 		Why: "The agent or sign-in user is not in the machinarchy-exec group.", Next: "Add it to the group on the host, and sign it in again.", Command: showHost},
 }

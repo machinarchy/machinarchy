@@ -196,13 +196,13 @@ func listHosts(command *cobra.Command, f *cli.Factory, status, selector, group s
 		return err
 	}
 
-	return printHostTable(command, client, printer, facts, hosts)
+	return printHostTable(command, f, client, printer, facts, hosts)
 }
 
 // printHostTable prints the hosts. The agent has a column only when one of
 // them is reached through an agent, and the way to update one that is behind
 // goes to standard error.
-func printHostTable(command *cobra.Command, client api.Client, printer *output.Printer, facts *hostFacts, hosts []api.Host) error {
+func printHostTable(command *cobra.Command, f *cli.Factory, client api.Client, printer *output.Printer, facts *hostFacts, hosts []api.Host) error {
 	agents := loadAgents(command.Context(), client, facts, hosts)
 	headers := []string{"NAME", "ENV", "ADDRESS", "HOW", "STATUS", "CHECKED", "TAGS"}
 	if agents.asked {
@@ -227,7 +227,7 @@ func printHostTable(command *cobra.Command, client api.Client, printer *output.P
 		return err
 	}
 	if tag := agents.updateTag(hosts); tag != "" {
-		_, err = fmt.Fprintf(command.ErrOrStderr(), "\nTo update an agent, run this on its machine:\n  %s\n", updateAgentCommand(tag))
+		_, err = fmt.Fprintf(command.ErrOrStderr(), "\nTo update an agent, run this on its machine:\n%s\n", updateCommand(command.Context(), f, client, tag))
 	}
 
 	return err

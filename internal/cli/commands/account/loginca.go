@@ -21,7 +21,8 @@ import (
 
 // authorityWithFingerprint gets the authority that the server hands out and
 // compares it (ADR-136 §4). Nothing secret has been asked for or sent yet.
-func authorityWithFingerprint(ctx context.Context, endpoint api.Endpoint, fingerprint string) (*api.Authority, error) {
+// expectsOwn: a certificate that the computer trusts would be a surprise here.
+func authorityWithFingerprint(ctx context.Context, endpoint api.Endpoint, fingerprint string, expectsOwn bool) (*api.Authority, error) {
 	// What the computer or a saved file trusts has no say here.
 	plain := api.Endpoint{URL: endpoint.URL, Timeout: endpoint.Timeout}
 	authority, err := api.FetchAuthority(ctx, plain)
@@ -39,9 +40,22 @@ func authorityWithFingerprint(ctx context.Context, endpoint api.Endpoint, finger
 	}
 	// The flag must never pass without having checked something.
 	if api.Ping(ctx, plain) == nil {
+		// A proxy that opens the encryption looks like this too, and chooses
+		// whether an authority is offered, so going on without the flag is no
+		// advice here.
+		if expectsOwn || errors.Is(err, api.ErrOtherAuthority) {
+			return nil, clierr.Detailed(clierr.ExitUnavailable,
+				fmt.Errorf("the certificate of %s does not come from an authority with this fingerprint, but from another one that this computer trusts", endpoint.URL),
+				"the server has a public certificate or one of your company now, or something in between opens the encryption, such as a company proxy",
+				"Nothing was sent. Ask the person who runs the server which certificate it has.")
+		}
+
 		return nil, clierr.Detailed(clierr.ExitUsage,
 			fmt.Errorf("--ca-fingerprint is not needed for %s: this computer trusts its certificate", endpoint.URL), "",
 			"machinarchy login "+endpoint.URL)
+	}
+	if endpoint.CAOnly {
+		return nil, noAuthorityForPin(endpoint.URL, err)
 	}
 	if errors.Is(err, api.ErrNoAuthority) {
 		return nil, clierr.Detailed(clierr.ExitUnavailable,
@@ -51,6 +65,20 @@ func authorityWithFingerprint(ctx context.Context, endpoint api.Endpoint, finger
 	}
 
 	return nil, err
+}
+
+// noAuthorityForPin says why no authority could be checked for a server with a
+// pin. Whoever is in between can cause it, and the alarm names the flag, so
+// nothing here leads to --ca-file, which ends the pin.
+func noAuthorityForPin(server string, err error) error {
+	what := fmt.Errorf("%s does not hand out a certificate authority that can be checked", server)
+	if errors.Is(err, api.ErrOtherAuthority) {
+		what = errors.New(err.Error()) // without the advice that came with it
+	}
+
+	return clierr.Detailed(clierr.ExitUnavailable, what,
+		"the certificate of the server has expired or has another fault, its docker-compose.yml is an older one, or somebody is in between",
+		"Nothing was sent. Ask the person who runs the server to look at its certificate, or sign in from another network.")
 }
 
 // otherFingerprint says that the offered authority is not the one that was
@@ -106,11 +134,17 @@ func askAboutAuthority(ctx context.Context, p *ui.Prompter, out io.Writer, style
 
 // dropCredentialsOfAnotherAuthority removes what is saved for a server when
 // the sign-in that has just worked trusts an authority that the saved file,
-// previous, does not hold. A sign-in that names no authority keeps the saved
-// one.
-func dropCredentialsOfAnotherAuthority(f *cli.Factory, name, previous string, o loginOptions) error {
+// previous, does not hold, or that ends a pin: then what the computer trusts
+// counts too. A sign-in that names no authority keeps the saved one.
+func dropCredentialsOfAnotherAuthority(f *cli.Factory, name, previous string, pinned bool, o loginOptions) error {
 	var now []byte
 	switch {
+	case o.forgetCA, pinned && o.caFile != "":
+		if f.Credentials() == nil {
+			return errors.New("no credential store is available")
+		}
+
+		return f.Credentials().Delete(name)
 	case o.authority != nil:
 		now = o.authority.PEM()
 	case o.caFile != "":

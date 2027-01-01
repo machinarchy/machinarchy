@@ -29,7 +29,7 @@ function show(op: Operation, output: Output, { role = "operator", at = "/runs/op
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[at]}>
         <ShellContext value={{ me: { id: 1, username: "olena", role }, hosts: [] } as never}>
-          <RunResults operation={o} progress={{ operation: o, output: out, finished, lost: false }} />
+          <RunResults operation={o} progress={{ operation: o, output: out, finished, withheld: false, lost: false }} />
           <Address />
         </ShellContext>
       </MemoryRouter>

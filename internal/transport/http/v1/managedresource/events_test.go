@@ -2,6 +2,7 @@ package managedresource_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -137,6 +138,10 @@ func TestOperationEventsSendStoredOutputOnlyToThoseWhoMayRun(t *testing.T) {
 		}
 		if got := strings.Contains(body, "event: output\n"); got != sees {
 			t.Errorf("%s: output event = %v, want %v", role, got, sees)
+		}
+		// Who may not see it is told so, before anything else.
+		if want := fmt.Sprintf("event: access\ndata: {\"output\":%t}\n\nevent: operation\n", sees); !strings.Contains(body, want) {
+			t.Errorf("%s: the stream does not say whether it shows the output: %q", role, body)
 		}
 		// Neither event may carry it to a reader.
 		if got := strings.Contains(body, "secret-output"); got != sees {

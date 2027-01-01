@@ -57,8 +57,9 @@ export const pickedRule = (picked: Host[]): TargetRule | undefined =>
 /**
  * Asks the server what a program would run on. A host that cannot run one is
  * left out only after the person agreed to the list they see (skipUnsupported).
+ * A retry passes over hosts that are gone (leaveGone): it names them itself.
  */
-export function useRunTargets(rule: TargetRule | undefined) {
+export function useRunTargets(rule: TargetRule | undefined, leaveGone = false) {
   const preview = useQuery({
     queryKey: ["run-targets", rule],
     queryFn: () => api.previewTargets(rule!, "exec.run"),
@@ -69,11 +70,13 @@ export function useRunTargets(rule: TargetRule | undefined) {
   const leftOut = data?.leftOut ?? [];
   // Picked hosts that the server no longer has. A rule that left hosts out
   // would pass over them, so nothing runs until they are taken off the list.
-  const gone = rule?.include ? (data?.unknownIncludes ?? []) : [];
+  const missing = rule?.include ? (data?.unknownIncludes ?? []) : [];
+  const gone = leaveGone ? [] : missing;
   // Agreement is to one list: another one is asked about again.
   const agreed = leftOut.length > 0 && agreedTo === data?.targetsHash;
   return {
     preview,
+    missing,
     leftOut,
     leftOutIds: new Set(leftOut.map((h) => h.hostId)),
     gone,

@@ -2,16 +2,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import type { Operation } from "../api";
-import { RunTargets } from "../run/RunTargets";
-
-const operation = {
-  id: "op-1",
-  status: { state: "Succeeded", targets: [{ spec: { hostId: "1", displayName: "web-01" }, state: "Succeeded" }] },
-} as unknown as Operation;
+import { TargetOutput } from "../run/TargetOutput";
 
 function mount(stdout: string, stderr = "", truncated = false) {
-  return render(<RunTargets operation={operation} output={{ "1": { stdout, stderr, truncated } }} />);
+  return render(<TargetOutput host="web-01" stdout={stdout} stderr={stderr} partial={truncated} />);
 }
 
 function clipboard(value: unknown) {
@@ -82,32 +76,4 @@ test("Find says when there is no match, and Escape closes it", async () => {
   await user.keyboard("{Escape}");
   expect(screen.queryByRole("searchbox")).toBeNull();
   expect(document.querySelector("mark")).toBeNull();
-});
-
-test("a host with no output has neither", () => {
-  mount("");
-  expect(screen.queryByRole("button")).toBeNull();
-});
-
-test("a failed host says what happened, whether it ran and what to do", () => {
-  const failed = {
-    id: "op-1",
-    status: {
-      state: "Failed",
-      targets: [
-        {
-          spec: { hostId: "1", displayName: "web-01" },
-          state: "Failed",
-          result: {
-            errorClass: "timeout",
-            explanation: { summary: "It took too long.", ran: "unknown", why: "It was stopped.", next: "Look at the host.", command: "machinarchy run r-1 --host web-01" },
-          },
-        },
-      ],
-    },
-  } as unknown as Operation;
-  render(<RunTargets operation={failed} output={{}} />);
-  const target = screen.getByRole("region", { name: "web-01" });
-  for (const text of ["timeout", "It took too long.", "It was stopped.", "unknown, it may have run", "Look at the host.", "machinarchy run r-1 --host web-01"])
-    expect(target).toHaveTextContent(text);
 });

@@ -17,6 +17,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/transport/http/agentinstall"
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
 	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 	"github.com/machinarchy/machinarchy/internal/transport/http/listpage"
@@ -55,6 +56,14 @@ type Handler struct {
 	agentURL string
 	// release is the agent release the server carries; "" when it carries none.
 	release string
+	// installer hands out the agent; nil when this server does not.
+	installer *agentinstall.Installer
+}
+
+// WithInstaller names the server's own installer to those who add a host.
+func (h *Handler) WithInstaller(installer *agentinstall.Installer) *Handler {
+	h.installer = installer
+	return h
 }
 
 // WithAgentRelease names the agent release the server carries, so the list can
@@ -341,6 +350,11 @@ func (h *Handler) ControllerKey(c echo.Context) error {
 	if len(keys) > 1 {
 		response.NextPublicKey = keys[1]
 	}
+	if h.installer != nil {
+		if offer, ok := h.installer.Offer(c.Request()); ok {
+			response.InstallURL, response.InstallSHA256 = offer.URL, offer.SHA256
+		}
+	}
 	return c.JSON(http.StatusOK, response)
 }
 
@@ -356,6 +370,12 @@ type controllerKeyResponse struct {
 	PublicKeys []string `json:"publicKeys"`
 	// AgentURL is the address agents connect to, when the server knows one.
 	AgentURL string `json:"agentUrl,omitempty"`
+	// InstallURL is the installer that this server hands out, for a machine
+	// that is to join (ADR-137), and InstallSHA256 its checksum, for one that
+	// does not know the server's certificate. Both are missing when agents are
+	// off or the server carries no release of the agent.
+	InstallURL    string `json:"installUrl,omitempty"`
+	InstallSHA256 string `json:"installSha256,omitempty"`
 }
 
 // revoke godoc

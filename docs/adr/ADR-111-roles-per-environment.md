@@ -7,6 +7,7 @@
 **Amended by:** [ADR-131](ADR-131-who-may-do-what.md) (2026-12-26, not built yet): §4, the same rule for plans, applies and output
 **Amended by:** [ADR-128](ADR-128-one-file-brings-everything-in.md) (2026-12-26, not built yet): §5, an API token that can only import
 **Amended by:** [ADR-112](ADR-112-environment-roles-and-existing-work.md) (2026-12-22): §4, §5 and §6, existing work, limited tokens and hosts that join later
+**Amended by:** [ADR-139](ADR-139-a-reader-asks-an-owner-starts.md) (2026-12-31, not built yet): §4, a run without the role may be asked for
 **Builds on:** ADR-066, ADR-075, ADR-092, ADR-102
 
 ## Context

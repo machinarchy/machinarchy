@@ -41,6 +41,11 @@ type agentIssue struct {
 	ControllerPublicKeys []string  `json:"controllerPublicKeys" yaml:"controllerPublicKeys"`
 	InstallBlob          string    `json:"installBlob,omitempty" yaml:"installBlob,omitempty"`
 	InstallBlobFile      string    `json:"installBlobFile,omitempty" yaml:"installBlobFile,omitempty"`
+	// InstallCommand holds the token too. Empty when the server hands out no
+	// installer, and with --token-out or --agent-url.
+	InstallCommand string `json:"installCommand,omitempty" yaml:"installCommand,omitempty"`
+	// Allow are the lines for the root service in it (--for).
+	Allow []api.AllowLine `json:"allow,omitempty" yaml:"allow,omitempty"`
 }
 
 func validateEnrollTTL(ttl time.Duration) error {
@@ -100,8 +105,16 @@ func sameMachineOnly(raw string) bool {
 	return err == nil && (address.Unmap().IsLoopback() || address.Unmap().IsUnspecified())
 }
 
-// agentGatewayKeys reads the controller's public keys; a server without an agent gateway says so.
-func agentGatewayKeys(command *cobra.Command, inventory api.InventoryClient) ([]string, error) {
+// gatewayOffer is what the server says about joining before a token is issued.
+type gatewayOffer struct {
+	keys []string
+	// installer is nil when the server hands out none.
+	installer *agentInstaller
+}
+
+// agentGateway reads the controller's public keys and where its installer is; a
+// server without an agent gateway says so.
+func agentGateway(command *cobra.Command, inventory api.InventoryClient) (*gatewayOffer, error) {
 	key, err := inventory.ControllerKey(command.Context())
 	if err != nil {
 		var apiErr *api.Error
@@ -119,14 +132,19 @@ func agentGatewayKeys(command *cobra.Command, inventory api.InventoryClient) ([]
 	if len(keys) == 0 {
 		return nil, clierr.Detailed(clierr.ExitFailure, errors.New("the server reported no controller key"), "an agent cannot be installed without it", "")
 	}
+	installer, err := installerOf(key)
+	if err != nil {
+		return nil, err
+	}
 
-	return keys, nil
+	return &gatewayOffer{keys: keys, installer: installer}, nil
 }
 
 // installCommand fetches the agent release's installer and runs it as root. The
 // script is saved first, so a partial download never runs, and the blob comes
-// from a file or standard input, never from the command line.
-const installCommand = "curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 " +
+// from a file or standard input, never from the command line. The parenthesis of
+// privateFolder stays open for the arguments.
+const installCommand = privateFolder + " curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 " +
 	"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh "
 
 // installBlob is the agent's environment settings, base64 so it stays one short line.
@@ -149,6 +167,8 @@ type enrollOptions struct {
 	tokenOut  string
 	agentURL  string
 	revokeOld bool
+	// lines go into the command as --allow; nil without --for.
+	lines *api.HostPermissions
 	// retired holds the removed broker flags; any of them being set is refused.
 	retired retiredBrokerFlags
 }
@@ -187,8 +207,9 @@ func refuseRetiredBrokerFlags(command *cobra.Command) error {
 	return nil
 }
 
-// issueAgentEnrolment issues a one-time token for host and prints the install blob.
-func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.AccessClient, host api.Host, keys []string, o enrollOptions) error {
+// issueAgentEnrolment issues a one-time token for host and prints the command
+// that installs the agent, or the install blob for the installer from GitHub.
+func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.AccessClient, host api.Host, offer *gatewayOffer, o enrollOptions) error {
 	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
 	if err != nil {
 		return err
@@ -215,8 +236,8 @@ func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.Acce
 		}
 		return err
 	}
-	blob := installBlob(agentURL, issued.Token, keys)
-	document := agentIssue{Host: name, ServerURL: agentURL, HostID: host.Metadata.ID, TokenID: issued.ID, ExpiresAt: issued.ExpiresAt, ControllerPublicKeys: keys}
+	blob := installBlob(agentURL, issued.Token, offer.keys)
+	document := agentIssue{Host: name, ServerURL: agentURL, HostID: host.Metadata.ID, TokenID: issued.ID, ExpiresAt: issued.ExpiresAt, ControllerPublicKeys: offer.keys}
 	if o.tokenOut != "" {
 		if err := writeNewPrivateFile(o.tokenOut, blob+"\n"); err != nil {
 			revokeErr := access.RevokeEnrollmentToken(command.Context(), issued.ID)
@@ -243,6 +264,14 @@ func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.Acce
 		}
 	}
 
+	// The script knows the server's own address for agents, so another one
+	// needs the blob, as does a file and an unusual token.
+	if offer.installer != nil && o.tokenOut == "" && o.agentURL == "" && agentTokenShape.MatchString(issued.Token) {
+		return printInstallCommand(command, f, printer, *offer.installer, target, document, issued.Token, o.lines)
+	}
+	if o.lines != nil { // a token of an unknown shape: the blob holds no lines
+		shared.WriteAgentLines(command.ErrOrStderr(), []string{name}, "", lineTexts(o.lines.Hosts[0].Lines))
+	}
 	if printer.Format() != output.FormatTable {
 		return printer.Document(document)
 	}
@@ -300,7 +329,7 @@ func printInstallSteps(command *cobra.Command, f *cli.Factory, rawName string, e
 	blobSource, paste := "--blob-stdin", "paste the blob, press Enter, then Ctrl-D"
 	if tokenFile != "" {
 		where = fmt.Sprintf("The install blob was saved to %s (mode 0600). It holds a one-time token.", sanitize.Line(tokenFile))
-		blobSource, paste = "--blob-file agent.blob", "after copying the blob file there as agent.blob"
+		blobSource, paste = `--blob-file "$OLDPWD/agent.blob"`, "after copying the blob file there as agent.blob, in the folder where that file is"
 	}
 	cleanup := ""
 	if tokenFile != "" {
@@ -308,7 +337,7 @@ func printInstallSteps(command *cobra.Command, f *cli.Factory, rawName string, e
 	}
 	_, err := fmt.Fprintf(command.ErrOrStderr(), "Agent enrolment for %s (token valid until %s).\n%s\n\n"+
 		"On the machine (systemd Linux, amd64 or arm64), run this one command; %s:\n\n"+
-		"  %s%s --start\n\n"+
+		"  %s%s --start)\n\n"+
 		"Then delete /etc/machinarchy-agent/enrollment.token%s once the agent has registered.\n"+
 		"An agent release without install.sh is installed as its docs/deployment/systemd.md describes.\n"+
 		"Then: machinarchy hosts show %s\n\n",
@@ -322,9 +351,12 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 	var showKey bool
 	command := &cobra.Command{
 		Use:   "enroll NAME",
-		Short: "Issue a one-time install blob for an agent host (owner)",
-		Long: "Issues a new one-time enrolment token for an existing host and prints the install blob: the controller's\n" +
-			"public key, the server URL and the token, as base64 settings. The token is shown once. One command on the machine installs and enrols it.",
+		Short: "Print the command that installs the agent of a host, with a new one-time token (owner)",
+		Long: "Issues a new one-time token for an existing host and prints the command to run on the machine. It fetches the\n" +
+			"installer from the server and holds the token, which is shown once. With a certificate that not every machine knows,\n" +
+			"it is four lines that compare the installer first.\n" +
+			"With --token-out or --agent-url, and from a server that hands out no installer, it is an install blob instead:\n" +
+			"the server's address, its public keys and the token as base64, for the installer from GitHub.",
 		Example: "  machinarchy hosts enroll web-01\n  machinarchy hosts enroll web-01 --ttl 30m --token-out web-01.blob\n  machinarchy hosts enroll web-01 --revoke-old",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -345,21 +377,21 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			keys, err := agentGatewayKeys(command, inventory)
+			offer, err := agentGateway(command, inventory)
 			if err != nil {
 				return err
 			}
 			if showKey {
-				if _, err := fmt.Fprintf(command.ErrOrStderr(), "Controller public key: %s\n", sanitize.Line(strings.Join(keys, ","))); err != nil {
+				if _, err := fmt.Fprintf(command.ErrOrStderr(), "Controller public key: %s\n", sanitize.Line(strings.Join(offer.keys, ","))); err != nil {
 					return err
 				}
 			}
 
-			return issueAgentEnrolment(command, f, access, host, keys, o)
+			return issueAgentEnrolment(command, f, access, host, offer, o)
 		},
 	}
 	command.Flags().DurationVar(&o.ttl, "ttl", time.Hour, "How long the token stays valid (1m to 24h)")
-	command.Flags().StringVar(&o.tokenOut, "token-out", "", "Write the install blob to this new file (mode 0600, never overwrites)")
+	command.Flags().StringVar(&o.tokenOut, "token-out", "", "Write an install blob for the installer from GitHub to this new file (mode 0600, never overwrites)")
 	command.Flags().StringVar(&o.agentURL, "agent-url", "", agentURLUsage)
 	command.Flags().BoolVar(&o.revokeOld, "revoke-old", false, "Also revoke this host's earlier unused tokens")
 	addRetiredBrokerFlags(command, &o.retired)
@@ -368,8 +400,8 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 	return command
 }
 
-// runHostsAddAgent registers a host reached through an agent and issues its install blob.
-func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o hostsAddOptions) error {
+// checkAgentFlags refuses flags that do not go with --agent.
+func checkAgentFlags(command *cobra.Command, args []string, o hostsAddOptions) error {
 	if err := refuseRetiredBrokerFlags(command); err != nil {
 		return err
 	}
@@ -383,6 +415,33 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 		return err
 	}
 	if err := validateAgentURL(o.agentURL); err != nil {
+		return err
+	}
+	if len(o.assignments) > 0 && (o.tokenOut != "" || o.agentURL != "") {
+		return clierr.Usagef("--for goes into the command of the server, so it takes no --token-out and no --agent-url")
+	}
+
+	return nil
+}
+
+// checkAgentAssignments refuses --for before a host is made: when there is no
+// command for the lines to go into, or an assignment that does not exist.
+func checkAgentAssignments(command *cobra.Command, client api.Client, offer *gatewayOffer, assignments []string) error {
+	if len(assignments) == 0 {
+		return nil
+	}
+	if offer.installer == nil {
+		return clierr.Detailed(clierr.ExitFailure, errors.New("this server hands out no installer, so --for has no command to go into"),
+			"nothing was changed", "machinarchy hosts add NAME --agent")
+	}
+	_, err := readAssignments(command.Context(), client, assignments)
+
+	return err
+}
+
+// runHostsAddAgent registers a host reached through an agent and issues its install blob.
+func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o hostsAddOptions) error {
+	if err := checkAgentFlags(command, args, o); err != nil {
 		return err
 	}
 	labels, removals, err := parseLabels(o.tags)
@@ -412,8 +471,11 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 	if err != nil {
 		return err
 	}
-	keys, err := agentGatewayKeys(command, inventory)
+	offer, err := agentGateway(command, inventory)
 	if err != nil {
+		return err
+	}
+	if err := checkAgentAssignments(command, client, offer, o.assignments); err != nil {
 		return err
 	}
 	entryID, err := agentEntry(command, f, client, inventory, o.access)
@@ -442,7 +504,14 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 		return err
 	}
 
-	return issueAgentEnrolment(command, f, access, *host, keys, enrollOptions{ttl: o.ttl, tokenOut: o.tokenOut, agentURL: o.agentURL})
+	enrol := enrollOptions{ttl: o.ttl, tokenOut: o.tokenOut, agentURL: o.agentURL}
+	if len(o.assignments) > 0 {
+		if enrol.lines, err = linesForNewHost(command.Context(), client, *host, o.assignments); err != nil {
+			return err
+		}
+	}
+
+	return issueAgentEnrolment(command, f, access, *host, offer, enrol)
 }
 
 // agentEntry returns the id of the agent access entry: the one named, else the shared entry "agents" (created if missing).

@@ -39,6 +39,7 @@ let role: string;
 let host: Record<string, unknown>;
 let runs: unknown[];
 let agents: unknown[];
+let agentServer: unknown;
 let drift: { status: number; body: unknown };
 let answer: { status: number; body: unknown };
 let sent: { path: string; body: unknown }[];
@@ -68,6 +69,7 @@ beforeEach(() => {
   host = makeHost();
   runs = [];
   agents = [];
+  agentServer = { publicKeys: ["k"] };
   drift = { status: 200, body: { state: "unknown", assignments: [] } };
   answer = { status: 202, body: operation("Running") };
   sent = [];
@@ -82,6 +84,7 @@ beforeEach(() => {
     if (path === "/api/v1/managed/hosts/h-1/drift") return json(drift.body, drift.status);
     const replies: Record<string, unknown> = {
       "/api/v1/agents?limit=100": { items: agents },
+      "/api/v1/agents/controller-key": agentServer,
       "/api/v1/me": { id: 1, username: "maria", role },
       "/api/v1/environments": [
         { id: 1, name: "production", protected: true },
@@ -201,6 +204,9 @@ test("collecting asks first, names the protected environment, and shows the answ
 
   Object.assign(host, { facts });
   const events = FakeEvents.all.find((e) => e.url.includes("/operations/r-1/events"))!;
+  events.close();
+  events.onerror?.();
+  expect(await dialog.findByRole("alert")).toHaveTextContent("Live updates are paused");
   events.say("operation", operation("Succeeded"));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(await details.findByText("Ubuntu 24.04")).toBeInTheDocument();
@@ -285,8 +291,18 @@ test("an agent that is behind says so, with the command that updates it", async 
   const details = await region("Details");
   expect(await details.findByText("0.15.0 is available")).toBeInTheDocument();
   expect(details.getByText("0.14.0")).toBeInTheDocument();
-  expect(details.getByText(/releases\/download\/v0\.15\.0\/install\.sh && sudo bash install\.sh$/)).toBeInTheDocument();
+  expect(details.getByText(/^\(d=\$\(mktemp -d\) && trap 'rm -rf "\$d"' EXIT INT && cd "\$d" && curl .*releases\/download\/v0\.15\.0\/install\.sh && sudo bash install\.sh\)$/)).toBeInTheDocument();
   expect(details.queryByText("0.1.0")).toBeNull();
+});
+
+test("a server that hands out its installer updates the agent with it", async () => {
+  host = agentHost();
+  agents = [{ id: "a-1", hostname: "db-01", hostId: "h-1", agentVersion: "v0.14.0", availableVersion: "0.15.0" }];
+  agentServer = { publicKeys: ["k"], installUrl: "https://ops.example.com/install/agent.sh", installSha256: "a".repeat(64) };
+  mount();
+  const details = await region("Details");
+  expect(await details.findByText("curl -fsS https://ops.example.com/install/agent.sh | sudo bash")).toBeInTheDocument();
+  expect(details.queryByText(/github\.com/)).toBeNull();
 });
 
 test("a current agent has its version and nothing to do", async () => {

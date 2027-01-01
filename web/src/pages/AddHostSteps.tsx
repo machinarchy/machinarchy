@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { api } from "../api";
+import { api, type AgentServer, type Host } from "../api";
+import { privateFolder } from "../cli";
 import { CopyCommand } from "../components/CopyCommand";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
+import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
@@ -102,50 +104,177 @@ export function sameMachineOnly(url: string): boolean {
   return host === "localhost" || host.endsWith(".localhost") || /^127\./.test(host) || ["0.0.0.0", "[::1]", "[::]"].includes(host) || host.startsWith("[::ffff:7f");
 }
 
-// Without an address of its own the server leaves agents the one the CLI uses,
-// which is taken to be the one of this page.
-function AddressWarning() {
-  const { data } = useQuery({ queryKey: ["agent-server"], queryFn: api.agentServer, retry: false });
-  if (!data) return null;
-  const url = data.agentUrl || window.location.origin;
-  if (!sameMachineOnly(url)) return null;
+// Names that no public authority signs a certificate for, as the CLI judges
+// them (innerSuffixes in internal/cli/profile/inner.go).
+const INNER = /(^[^.]+|\.(local|internal|home\.arpa|localdomain|lan|home|corp|intranet|private|test))$/;
+
+/** Whether any machine can be expected to accept the certificate of this address. */
+export function knownCertificate(address: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return false;
+  }
+  const host = url.hostname.replace(/\.$/, "");
+  return url.protocol === "https:" && !host.startsWith("[") && !/^\d+(\.\d+){3}$/.test(host) && !INNER.test(host);
+}
+
+/**
+ * What to run on the machine (ADR-137), the same as the CLI prints. Where the
+ * machine may not know the certificate, the script is compared before it runs, in
+ * the private folder;
+ * `curl -k … | sudo bash` is never shown. Without a token it updates the agent.
+ */
+export function installCommand(server: { url: string; sha256: string }, token: string, known: boolean): string {
+  const url = server.url.includes("[") ? `'${server.url}'` : server.url;
+  return known
+    ? `curl -fsS ${url} | sudo bash${token && ` -s -- ${token}`}`
+    : `${privateFolder}\ncurl -fsSko agent.sh ${url} &&\necho '${server.sha256}  agent.sh' | sha256sum -c --quiet &&\nsudo bash agent.sh${token && ` ${token}`})`;
+}
+
+// The first address that only the server's own machine reaches: of the
+// installer, then for agents. Without an address of its own the server leaves
+// agents the one the CLI uses, which is taken to be the one of this page.
+function AddressWarning({ data }: { data: AgentServer }) {
+  const agents = data.agentUrl || window.location.origin;
+  const install = data.installUrl && sameMachineOnly(data.installUrl) ? new URL(data.installUrl).origin : "";
+  if (!install && !sameMachineOnly(agents)) return null;
   return (
     <p className="alert small">
-      {data.agentUrl ? "Agents are told to connect to " : "You reach this server at "}
-      <span className="mono">{url}</span>, which only the machine it runs on can reach. Before you add a host, set{" "}
-      <span className="mono">MACHINARCHY_AGENT_GATEWAY_URL</span> on the server, or add{" "}
-      <span className="mono">--agent-url https://HOST:PORT</span> to the command.
+      {install ? "The machine is told to fetch the agent from " : data.agentUrl ? "Agents are told to connect to " : "You reach this server at "}
+      <span className="mono">{install || agents}</span>, which only the machine it runs on can reach. Before you add a host, set{" "}
+      <span className="mono">{install ? "MACHINARCHY_PUBLIC_URL" : "MACHINARCHY_AGENT_GATEWAY_URL"}</span> on the server
+      {!data.installUrl && (
+        <>
+          , or add <span className="mono">--agent-url https://HOST:PORT</span> to the command
+        </>
+      )}
+      .
     </p>
   );
 }
 
+// addAgentHost does what `machinarchy hosts add NAME --agent` does.
+async function addAgentHost(name: string, environmentId?: number): Promise<Host> {
+  const shared = (await api.accessProfiles()).find((p) => p.name.toLowerCase() === "agents");
+  if (shared && (await api.accessProfile(shared.id)).spec?.connectorKind !== "agent")
+    throw new Error("The access entry “agents” is not for agents. Add the host with the CLI and name another one with --access.");
+  const profile = shared ?? (await api.createAgentProfile());
+  return api.createAgentHost({ name, environmentId, spec: { accessProfileId: profile.id } });
+}
+
+function InstallLine({ name, server, issued }: { name: string; server: { url: string; sha256: string }; issued: { token: string; expiresAt: string } }) {
+  const usual = knownCertificate(server.url);
+  const [refused, setRefused] = useState(false);
+  const known = usual && !refused;
+  return (
+    <>
+      <p className="small">
+        Run {known ? "this line" : "these lines together"} on <strong>{name}</strong> (Linux with systemd). The token in {known ? "it" : "them"} works once, until{" "}
+        {new Date(issued.expiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}, and is shown only now.
+      </p>
+      <CopyCommand command={installCommand(server, issued.token, known)} />
+      {!known && (
+        <p className="small muted">
+          <span className="mono">-k</span> is right here: the machine may not know the certificate of this server, and the checksum proves the script instead.
+        </p>
+      )}
+      <p className="small muted">
+        Without the token at the end it asks for it, so it stays out of the shell's history. On a machine that has joined that updates the agent.
+      </p>
+      {usual && (
+        <p>
+          <button type="button" className="link small" onClick={() => setRefused(!refused)}>
+            {refused ? "Back to the short line" : "curl reports a certificate problem"}
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
 function AgentSteps() {
-  const { hosts } = useShell();
+  const { hosts, environment } = useShell();
+  const queries = useQueryClient();
+  const { data: server } = useQuery({ queryKey: ["agent-server"], queryFn: api.agentServer, retry: false });
   const [name, setName] = useState("");
+  const [added, setAdded] = useState<Host | null>(null);
+  // Kept here only: a query or the storage of the browser would keep the token.
+  const [issued, setIssued] = useState<{ token: string; expiresAt: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
   const clean = name.trim();
   const bad = /\s/.test(clean);
   const host = clean && !bad ? hosts.find((h) => h.metadata.name === clean) : undefined;
   const state = host && hostState(host);
+  const waiting = host?.status.conditions?.some((c) => c.type === "Ready" && c.reason === "AgentNotEnrolled");
+  const installer = server?.installUrl && server.installSha256 ? { url: server.installUrl, sha256: server.installSha256 } : null;
+  // A host of before gets a new token with the CLI, which asks for its name.
+  const taken = host !== undefined && host.metadata.id !== added?.metadata.id;
+
+  const add = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!clean || bad || busy || taken) return;
+    setBusy(true);
+    setProblem("");
+    try {
+      // After a failure at the token the host is there already.
+      const mine = added ?? (await addAgentHost(clean, environment?.id));
+      setAdded(mine);
+      void queries.invalidateQueries({ queryKey: ["hosts"] });
+      setIssued(await api.createEnrollmentToken(mine.metadata.id));
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <ol className="card steps" aria-label="Steps">
       <Step n={1} title="Name the machine">
         <label>
           Name
-          <input className="field mono" data-autofocus value={name} onChange={(e) => setName(e.target.value)} />
+          <input className="field mono" data-autofocus value={name} readOnly={added !== null} onChange={(e) => setName(e.target.value)} />
           <span className="muted">{bad ? "A name has no spaces." : "How you'll find it."}</span>
         </label>
       </Step>
-      <Step n={2} title="Add it and get the install command" done={host !== undefined}>
-        <p className="small muted">
-          This adds the host and prints a one-time token with the command to run on the machine. The CLI makes it so the token is not kept in the
-          browser.
-        </p>
-        <AddressWarning />
-        <CopyCommand command={`machinarchy hosts add ${quote(clean && !bad ? clean : "NAME")} --agent`} />
+      <Step n={2} title="Add it and get the install command" done={issued !== null || (!installer && host !== undefined)}>
+        {server && <AddressWarning data={server} />}
+        {!installer || taken ? (
+          <>
+            <p className="small muted">
+              {taken
+                ? "A host with this name is there already. This prints a new one-time token with the command to run on the machine."
+                : "This adds the host and prints a one-time token with the command to run on the machine."}
+            </p>
+            <CopyCommand command={taken ? `machinarchy hosts enroll ${quote(clean)}` : `machinarchy hosts add ${quote(clean && !bad ? clean : "NAME")} --agent`} />
+          </>
+        ) : issued ? (
+          <InstallLine name={clean} server={installer} issued={issued} />
+        ) : (
+          <form onSubmit={(event) => void add(event)}>
+            <p className="small muted">
+              This adds the host{environment ? ` to the ${environment.name} environment` : ""} and shows one command to run on the machine. It holds a token that
+              works once.
+            </p>
+            {problem && (
+              <p className="alert" role="alert">
+                {problem}
+              </p>
+            )}
+            <div className="chips">
+              <button type="submit" className="btn btn-primary" disabled={!clean || bad || busy}>
+                {added ? "Try again" : "Add the host"}
+              </button>
+            </div>
+            <InTerminal commands={[`machinarchy hosts add ${quote(clean && !bad ? clean : "NAME")} --agent${environment ? ` --env ${quote(environment.name)}` : ""}`]} />
+          </form>
+        )}
       </Step>
       <Step n={3} title="Run it on the machine and wait">
-        {host && state ? (
+        {host && state && !waiting ? (
           <>
             <p>
               <Lamp state={state.lamp} label={state.label} />

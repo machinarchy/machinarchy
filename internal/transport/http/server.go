@@ -27,6 +27,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/platform/buildinfo"
 	"github.com/machinarchy/machinarchy/internal/service"
+	"github.com/machinarchy/machinarchy/internal/transport/http/agentinstall"
 	custommw "github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 	v1 "github.com/machinarchy/machinarchy/internal/transport/http/v1"
 	"github.com/machinarchy/machinarchy/web"
@@ -68,6 +69,8 @@ type Server struct {
 	httpServer     *http.Server
 	metricsHandler http.Handler
 	limiter        *custommw.RateLimiter
+	scriptLimiter  *custommw.RateLimiter
+	archiveLimiter *custommw.RateLimiter
 	readiness      []ReadinessChecker
 	alive          atomic.Bool
 
@@ -114,6 +117,23 @@ func NewServer(
 		return nil, fmt.Errorf("configure API rate limiter: %w", err)
 	}
 
+	installer, err := newAgentInstall(cfg, repositories)
+	if err != nil {
+		limiter.Stop()
+		return nil, err
+	}
+	scriptLimiter, err := custommw.NewRateLimiter(scriptRequests)
+	if err != nil {
+		limiter.Stop()
+		return nil, fmt.Errorf("configure the limit of the installer: %w", err)
+	}
+	archiveLimiter, err := custommw.NewRateLimiter(archiveRequests)
+	if err != nil {
+		limiter.Stop()
+		scriptLimiter.Stop()
+		return nil, fmt.Errorf("configure the limit of the packed agent: %w", err)
+	}
+
 	e := echo.New()
 	e.HTTPErrorHandler = httperr.Handler
 	e.HideBanner = true
@@ -138,12 +158,16 @@ func NewServer(
 		registry:       registry,
 		metricsHandler: metricsHandler,
 		limiter:        limiter,
+		scriptLimiter:  scriptLimiter,
+		archiveLimiter: archiveLimiter,
 		readiness: append([]ReadinessChecker{
 			readinessCheck{name: "database", check: database.CheckReadiness},
 		}, dependencies...),
 	}
 	s.alive.Store(true)
 	s.registerOperationalRoutes(e, cfg.APIDocsEnabled, cfg.ServeMetricsOnAPI())
+	install := &agentInstall{installer: installer, limits: agentinstall.DefaultLimits, gate: agentinstall.NewGate(agentinstall.DefaultLimits)}
+	install.register(e, scriptLimiter, archiveLimiter)
 	if address := cfg.MetricsAddr(); address != "" {
 		s.useMetricsListener(address, cfg.PprofEnabled)
 	} else if !cfg.ServeMetricsOnAPI() {
@@ -161,12 +185,13 @@ func NewServer(
 	}
 	stopping := make(chan struct{})
 	repositories.Stopping = stopping
+	repositories.AgentInstaller = installer
 	v1.RegisterRoutes(api, repositories, authService,
 		secureCookies, cfg.SignupEnabled, tokenService, memberService, auditService)
 
 	uiFiles, err := web.Files()
 	if err != nil {
-		limiter.Stop()
+		s.stopLimiters()
 		return nil, fmt.Errorf("open embedded web UI: %w", err)
 	}
 	registerUI(e, uiFiles)
@@ -183,7 +208,7 @@ func NewServer(
 	}
 	s.httpServer.RegisterOnShutdown(sync.OnceFunc(func() { close(stopping) }))
 	if err := validateReadinessCheckers(s.readiness); err != nil {
-		limiter.Stop()
+		s.stopLimiters()
 		return nil, err
 	}
 	return s, nil
@@ -392,9 +417,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		return errors.New("HTTP shutdown context is required")
 	}
 	s.alive.Store(false)
-	if s.limiter != nil {
-		s.limiter.Stop()
-	}
+	s.stopLimiters()
 	if s.httpServer == nil {
 		return nil
 	}
@@ -409,6 +432,14 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		return errors.Join(fmt.Errorf("shutdown HTTP server: %w", err), closeErr, metricsErr)
 	}
 	return metricsErr
+}
+
+func (s *Server) stopLimiters() {
+	for _, limiter := range []*custommw.RateLimiter{s.limiter, s.scriptLimiter, s.archiveLimiter} {
+		if limiter != nil {
+			limiter.Stop()
+		}
+	}
 }
 
 func validateReadinessCheckers(checks []ReadinessChecker) error {

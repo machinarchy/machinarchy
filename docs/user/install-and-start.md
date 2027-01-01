@@ -26,17 +26,20 @@ checks it before installing.
 
 ### macOS and Linux
 
-```sh
-os=$(uname -s | tr '[:upper:]' '[:lower:]')
-arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-file=machinarchy-$os-$arch
-url=https://github.com/machinarchy/machinarchy/releases/latest/download
+The download goes to a private folder that is removed again, so nobody else on the
+computer can change the file before `sudo` installs it.
 
-curl -fsSLO "$url/$file"
-curl -fsSLO "$url/checksums.txt"
+```sh
+(d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT INT && cd "$d" &&
+os=$(uname -s | tr '[:upper:]' '[:lower:]') &&
+arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
+file=machinarchy-$os-$arch &&
+url=https://github.com/machinarchy/machinarchy/releases/latest/download &&
+curl -fsSLO "$url/$file" &&
+curl -fsSLO "$url/checksums.txt" &&
 grep "  $file\$" checksums.txt | shasum -a 256 -c - &&
-  sudo mkdir -p /usr/local/bin &&
-  sudo install -m 0755 "$file" /usr/local/bin/machinarchy
+sudo mkdir -p /usr/local/bin &&
+sudo install -m 0755 "$file" /usr/local/bin/machinarchy)
 ```
 
 ### Windows
@@ -85,7 +88,7 @@ On Windows you get the CLI only. The server and the managed hosts run on Linux;
 ### Check it
 
 You should see `OK` after the file name. If you see `FAILED`, nothing is
-installed: delete the file and download it again.
+installed: run the block again. On Windows, delete the file first.
 
 Then see that it works:
 

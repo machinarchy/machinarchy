@@ -226,7 +226,7 @@ func runLogout(command *cobra.Command, f *cli.Factory, everywhere bool) error {
 	var session api.Client
 	if entry.Session != nil {
 		session, err = f.ClientFor(profile.Target{ServerName: name, Server: server.URL, Token: entry.Session.Secret, Kind: cred.KindSession,
-			RequestTimeout: requestTimeout(store), CAFile: store.CAPath(server.CAFile)})
+			RequestTimeout: requestTimeout(store), CAFile: store.CAPath(server.CAFile), CAOnly: server.CAOnly})
 		if err != nil {
 			return err
 		}

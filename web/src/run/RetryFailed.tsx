@@ -12,26 +12,12 @@ import { InTerminal } from "../components/InTerminal";
 import { Spinner } from "../components/Spinner";
 import { commandOf } from "./caution";
 import { CommandPreview, SubmitBar, useCanRun, useConfirmation, useSubmitRun } from "./shared";
+import { names, split } from "./outcome";
 import { runActive } from "./states";
 
 // The CLI's defaults and limits for how many hosts run at once.
 const ATTACHED_CONCURRENCY = 5;
 const DETACHED_CONCURRENCY = 200;
-
-type Target = Operation["status"]["targets"][number];
-
-const retried = new Set(["Failed", "TimedOut"]);
-const unknown = new Set(["Interrupted", "Lost"]);
-const names = (targets: Target[]) => targets.map((t) => t.spec.displayName).join(", ");
-
-function split(operation: Operation) {
-  const targets = operation.status.targets;
-  return {
-    again: targets.filter((t) => retried.has(t.state)),
-    unknown: targets.filter((t) => unknown.has(t.state)),
-    cancelled: targets.filter((t) => t.state === "Cancelled"),
-  };
-}
 
 function Skipped({ plan }: { plan: ReturnType<typeof split> }) {
   return (

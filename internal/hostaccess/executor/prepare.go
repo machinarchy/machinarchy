@@ -102,12 +102,13 @@ func (i *Installer) Prepare(ctx context.Context, host *resource.Host, profile *r
 		return result, err
 	}
 	mode, done := "install", "installed"
-	var stdin io.Reader = bytes.NewReader(wanted.compressed)
+	var stdin io.Reader = bytes.NewReader(wanted.archive)
 	if request.Remove {
 		mode, done, stdin = "remove", "removed", nil
 	}
 	command := quote("sudo", "-n", "sh", "-c", rootScript, "machinarchy-prepare", mode, wanted.sum, request.LoginUser, hostID,
-		base64.StdEncoding.EncodeToString(public), base64.StdEncoding.EncodeToString([]byte(request.List)), request.BeforeSum, request.AfterSum, socketUnit, serviceUnit)
+		base64.StdEncoding.EncodeToString(public), base64.StdEncoding.EncodeToString([]byte(request.List)), request.BeforeSum, request.AfterSum, socketUnit, serviceUnit,
+		wanted.from(), wanted.length())
 	out, err := i.runner.RunExecutor(ctx, host, profile, operationID, command, stdin)
 	if err != nil {
 		return result, fmt.Errorf("%w: %w", ErrPrepareUnknown, err)
@@ -225,7 +226,8 @@ echo state=ready
 // rootScript runs as root. Arguments: install or remove, build SHA-256, login
 // user, host ID, controller public key, the whole new allow list in base64, the
 // SHA-256 of the list that was looked at and of the new one ("none" for no list), socket
-// unit, service unit. The gzipped build is on standard input.
+// unit, service unit, first byte and length of the program in the unpacked
+// archive. The release archive is on standard input.
 //
 // One run after the other: the lock is held until the script ends. Its file is
 // root's alone, so nobody else can hold it.
@@ -242,14 +244,14 @@ PATH=/usr/sbin:/usr/bin:/sbin:/bin
 say() { cat >/dev/null 2>&1; echo "state=$1"; exit 0; }
 mode=$1 sum=$2 login=$3 host=$4 key=$5 allow=$6 before=$7 after=$8 socket=$9
 shift 9
-service=$1
+service=$1 from=$2 size=$3
 group=machinarchy-exec
 dir=/usr/local/libexec/machinarchy
 conf=/etc/machinarchy/executor
 units=/etc/systemd/system
 lock=/run/machinarchy-prepare.lock
 [ "$(id -u)" = 0 ] || say sudo_unavailable
-for tool in getent groupadd usermod gpasswd systemctl sha256sum gzip mktemp install cut stat base64 flock; do
+for tool in getent groupadd usermod gpasswd systemctl sha256sum gzip tail head wc mktemp install cut stat base64 flock; do
 	command -v "$tool" >/dev/null 2>&1 || say tool_missing
 done
 systemctl show-environment >/dev/null 2>&1 || say systemd_unavailable
@@ -333,7 +335,7 @@ install -d -o root -g root -m 0755 "$dir" || say prepare_failed
 tmp=$(mktemp "$dir/.new.XXXXXX") || say prepare_failed
 trap 'rm -f -- "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
-gzip -dc >"$tmp" || say upload_failed
+` + takeProgram + ` || say upload_failed
 [ "$(sha256sum <"$tmp" | cut -d " " -f 1)" = "$sum" ] || say upload_corrupt
 chmod 0755 "$tmp" || say prepare_failed
 "$tmp" --version >/dev/null 2>&1 || say cannot_run

@@ -71,3 +71,42 @@ func (h *Handler) PrepareHosts(c echo.Context) error {
 		return prepared, nil
 	})
 }
+
+// hostPermissionRequest asks for the lines that Hosts with the agent need.
+type hostPermissionRequest struct {
+	HostIDs []resource.ID `json:"hostIds"`
+	// Assignments (IDs or names) whose lines the Hosts need.
+	Assignments []string `json:"assignments"`
+	// Allow adds lines: a task name, or a configuration task for one exact target.
+	Allow []string `json:"allow,omitempty"`
+	// ValidateOnly answers without a record in the audit trail, to look only.
+	ValidateOnly bool `json:"validateOnly,omitempty"`
+	// ConfirmEnvironment names every protected environment the Hosts are in.
+	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
+}
+
+// @Summary Get the allow list lines for hosts with the agent
+// @Description Owner login session only. Answers with the exact lines that each host needs for the named assignments, by the rules of POST /host-preparations: no folder, no exec.run, no executor.upgrade. Somebody who is root on the host pastes them there with the installer of the agent (--allow); the server cannot write them. For each host an audit event executor.lines_issued says which lines were handed out and to whom, and without it nothing is answered. With validateOnly nothing is recorded.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param request body hostPermissionRequest true "Request"
+// @Success 200 {object} service.HostPermissions
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Failure 413 {object} httperr.Body
+// @Failure 415 {object} httperr.Body
+// @Failure 429 {object} httperr.Body
+// @Header 429 {integer} Retry-After "Seconds to wait before the next request"
+// @Router /api/v1/managed/host-permissions [post]
+func (h *Handler) IssueHostPermissions(c echo.Context) error {
+	var request hostPermissionRequest
+	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (any, error) {
+		return h.preparations.IssueHostPermissions(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p,
+			service.HostPermissionRequest{HostIDs: request.HostIDs, Assignments: request.Assignments, Allow: request.Allow}, request.ValidateOnly)
+	})
+}

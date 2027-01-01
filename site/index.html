@@ -124,16 +124,16 @@ Reason: New certificate
         <ol class="starts">
           <li>
             <div><h3>Install the CLI</h3><p>Copy the whole block: it checks the file before it installs it. On Windows you get the CLI only: <a href="https://github.com/machinarchy/machinarchy/blob/main/docs/user/install-and-start.md#windows">see how</a>.</p></div>
-            <div class="code"><button type="button" class="copy">Copy</button><pre tabindex="0" aria-label="Commands that install the CLI"><code>os=$(uname -s | tr '[:upper:]' '[:lower:]')
-arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-file=machinarchy-$os-$arch
-url=https://github.com/machinarchy/machinarchy/releases/latest/download
-
-curl -fsSLO "$url/$file"
-curl -fsSLO "$url/checksums.txt"
+            <div class="code"><button type="button" class="copy">Copy</button><pre tabindex="0" aria-label="Commands that install the CLI"><code>(d=$(mktemp -d) &amp;&amp; trap 'rm -rf "$d"' EXIT INT &amp;&amp; cd "$d" &amp;&amp;
+os=$(uname -s | tr '[:upper:]' '[:lower:]') &amp;&amp;
+arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &amp;&amp;
+file=machinarchy-$os-$arch &amp;&amp;
+url=https://github.com/machinarchy/machinarchy/releases/latest/download &amp;&amp;
+curl -fsSLO "$url/$file" &amp;&amp;
+curl -fsSLO "$url/checksums.txt" &amp;&amp;
 grep "  $file\$" checksums.txt | shasum -a 256 -c - &amp;&amp;
-  sudo mkdir -p /usr/local/bin &amp;&amp;
-  sudo install -m 0755 "$file" /usr/local/bin/machinarchy</code></pre></div>
+sudo mkdir -p /usr/local/bin &amp;&amp;
+sudo install -m 0755 "$file" /usr/local/bin/machinarchy)</code></pre></div>
           </li>
           <li>
             <div><h3>Make a server</h3><p>It asks where you will open it, starts it and shows the owner's password once.</p></div>

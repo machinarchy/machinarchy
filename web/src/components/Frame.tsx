@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
@@ -21,6 +21,7 @@ import { Dialog } from "./Dialog";
 import { EnvironmentPicker } from "./EnvironmentPicker";
 import { GetCli } from "./GetCli";
 import { Icon } from "./Icon";
+import { Keys } from "./Keys";
 import { Palette } from "./Palette";
 import { ReportProblem } from "./ReportProblem";
 import { Segmented } from "./Segmented";
@@ -65,6 +66,9 @@ export interface Shell {
   setOwnTitle: (title?: string) => void;
 }
 
+// The fields that a key is typed into. A checkbox is not one of them.
+const TYPING = "input:not([type=checkbox],[type=radio]),textarea,select";
+
 export const ShellContext = createContext<Shell | null>(null);
 
 export function useShell(): Shell {
@@ -82,6 +86,7 @@ export function Frame({ me, notice }: { me: Me; /** A line above every page. */ 
   const [theme, setTheme] = usePreference("theme", "system");
   const [run, setRun] = useState<{ hostIds: string[]; command?: StartCommand; templateId?: string } | null>(null);
   const [palette, setPalette] = useState(false);
+  const [keys, setKeys] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
@@ -91,6 +96,7 @@ export function Frame({ me, notice }: { me: Me; /** A line above every page. */ 
   const [cli, setCli] = useState(false);
   const [ownTitle, setOwnTitle] = useState<string>();
   const [quiet, setQuiet] = useQuiet();
+  const page = useRef<HTMLElement>(null);
   const accountButton = useRef<HTMLButtonElement>(null);
   const bellButton = useRef<HTMLButtonElement>(null);
 
@@ -152,12 +158,28 @@ export function Frame({ me, notice }: { me: Me; /** A line above every page. */ 
         setPalette(true);
         return;
       }
-      const typing = (e.target as HTMLElement).closest("input,textarea,select,[role=dialog]");
-      if (e.key === "[" && !phone && !typing && !e.metaKey && !e.ctrlKey) toggleSidebar();
+      // An open window has its own keys.
+      if (e.metaKey || e.ctrlKey || (e.target as HTMLElement).closest(TYPING) || document.querySelector("[role=dialog]")) return;
+      if (e.key === "[" && !phone) toggleSidebar();
+      if (e.key === "?") {
+        setMenu(null);
+        setKeys(true);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [collapsed, setCollapsed, phone]);
+
+  // The page can take the focus until the next click: a click beside a button
+  // would give it to the page too.
+  const skip = (e: MouseEvent) => {
+    e.preventDefault();
+    const main = page.current!;
+    main.tabIndex = -1;
+    main.addEventListener("pointerdown", () => main.removeAttribute("tabindex"), { once: true });
+    main.focus({ preventScroll: true });
+    main.scrollIntoView?.();
+  };
 
   // The phone's menu is shut by another page, and by a screen turned wide.
   useEffect(() => setDrawer(false), [pathname, search, phone]);
@@ -295,6 +317,9 @@ export function Frame({ me, notice }: { me: Me; /** A line above every page. */ 
   return (
     <ShellContext.Provider value={shell}>
       <div className={run ? "app drawer-open" : "app"}>
+        <a className="btn skip" href="#page" onClick={skip}>
+          Skip to the page
+        </a>
         <header className="topbar">
           <div className="topbar-row">
             {phone ? (
@@ -365,7 +390,7 @@ export function Frame({ me, notice }: { me: Me; /** A line above every page. */ 
         </header>
         <div className="body">
           {!phone && sidebar}
-          <main>
+          <main id="page" ref={page}>
             {notice}
             <WhatsNew asked={news} onClose={() => setNews(false)} />
             <Broken path={pathname}>
@@ -399,6 +424,7 @@ export function Frame({ me, notice }: { me: Me; /** A line above every page. */ 
             </div>
           </Dialog>
         )}
+        {keys && <Keys phone={phone} onClose={() => setKeys(false)} />}
         {palette && <Palette hosts={list} phone={phone} onClose={() => setPalette(false)} />}
       </div>
     </ShellContext.Provider>
