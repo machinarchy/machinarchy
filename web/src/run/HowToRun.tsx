@@ -54,7 +54,7 @@ export function settle(how: How, usual: Usual, hosts: number) {
 }
 
 /** How a run goes, as one sentence, and the fields to change it. */
-export function HowToRun({ how, onChange, usual, hosts, open, onOpen }: { how: How; onChange: (how: How) => void; usual: Usual; hosts: number; open: boolean; onOpen: (open: boolean) => void }) {
+export function HowToRun({ how, onChange, usual, hosts, open, onOpen, withheld }: { how: How; onChange: (how: How) => void; usual: Usual; hosts: number; open: boolean; onOpen: (open: boolean) => void; /** The output is not for this person. */ withheld?: boolean }) {
   const s = settle(how, usual, hosts);
   const pace = hosts <= 1 ? "Up" : s.concurrency >= hosts ? "All at once, up" : s.concurrency === 1 ? "One host after another, up" : `${s.concurrency} hosts at a time, up`;
   const retries = usual.attempts && !s.detach ? ` A host that fails is tried up to ${usual.attempts} times.` : "";
@@ -68,7 +68,7 @@ export function HowToRun({ how, onChange, usual, hosts, open, onOpen }: { how: H
       </div>
       {!open ? (
         <p className="muted">
-          {pace} to {s.timeout} {s.timeout === 1 ? "second" : "seconds"}{hosts > 1 && " on each"}. {s.detach ? "You see the output as it comes." : "You see the output at the end."}
+          {pace} to {s.timeout} {s.timeout === 1 ? "second" : "seconds"}{hosts > 1 && " on each"}. {withheld ? "" : s.detach ? "You see the output as it comes." : "You see the output at the end."}
           {retries}
         </p>
       ) : (
@@ -93,7 +93,7 @@ export function HowToRun({ how, onChange, usual, hosts, open, onOpen }: { how: H
             <input className="field mono" inputMode="numeric" autoComplete="off" value={s.seconds} aria-invalid={!s.validSeconds} onChange={(e) => onChange({ ...how, seconds: e.target.value })} />
             <span className="run-unit muted">seconds</span>
           </label>
-          <Switch
+          {!withheld && <Switch
             label="Show the output while it runs"
             hint={
               s.forced
@@ -105,7 +105,7 @@ export function HowToRun({ how, onChange, usual, hosts, open, onOpen }: { how: H
             checked={s.detach}
             disabled={s.forced}
             onChange={(watch) => onChange({ ...how, watch })}
-          />
+          />}
         </div>
       )}
     </section>

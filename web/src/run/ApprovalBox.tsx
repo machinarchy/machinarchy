@@ -5,6 +5,7 @@ import { Lamp } from "../components/Lamp";
 import { useMay } from "../may";
 import { visible } from "../visible";
 import type { Forecast } from "./forecast";
+import { roleMissingIn, SEES } from "./asking";
 import { AllowHint } from "./shared";
 
 const span = (seconds = 3600) => {
@@ -13,7 +14,7 @@ const span = (seconds = 3600) => {
 };
 
 /** What a rule holds runs for: "A rule here asks for it for …". */
-function held(reason: ApprovalReason): string {
+export function held(reason: ApprovalReason): string {
   switch (reason.code) {
     case "program":
       return visible(reason.program ?? "this program");
@@ -36,7 +37,7 @@ export const isBlocked = (forecast: Forecast) =>
   forecast.state === "said" && (!forecast.run.allowed || (forecast.run.needsApproval && forecast.run.approver === "nobody"));
 
 /** The one place that says whether a run needs a second person, and why. */
-export function ApprovalBox({ forecast, ask, onAsk, onLeave }: { forecast: Forecast; ask: boolean; onAsk: (ask: boolean) => void; onLeave: () => void }) {
+export function ApprovalBox({ forecast, ask, role, onAsk, onLeave }: { forecast: Forecast; ask: boolean; /** Where the run goes this person may only look. */ role: boolean; onAsk: (ask: boolean) => void; onLeave: () => void }) {
   const { owner } = useMay();
   const who = owner ? "Another owner" : "An owner";
   const said = forecast.state === "said" ? forecast.run : undefined;
@@ -50,8 +51,20 @@ export function ApprovalBox({ forecast, ask, onAsk, onLeave }: { forecast: Forec
       </Gate>
     );
   }
+  if (role && said?.approver !== "nobody") {
+    const where = roleMissingIn(said?.reasons).map(visible);
+    return (
+      <Gate
+        tone="must"
+        title="Your role can look, not run"
+        short={`Ask, and an owner can start this for you. ${SEES}`}
+        why="Why you have to ask"
+        full={[`${where.length > 0 ? `In ${where.join(" and ")} you` : "You"} see everything, but you can't start a run. You can still prepare one here and ask.`, decides]}
+      />
+    );
+  }
   if (said?.needsApproval) {
-    const rule = `This server has a rule: a run for ${inWords(said)} always needs a yes from a second person. It counts for everyone, owners too.`;
+    const rule = role ? "Your role can look, not run, so an owner has to say yes." : `This server has a rule: a run for ${inWords(said)} always needs a yes from a second person. It counts for everyone, owners too.`;
     if (said.approver === "nobody") {
       return (
         <Gate

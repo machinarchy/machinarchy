@@ -14,6 +14,7 @@ import { PREPARE, Preparation } from "../run/Preparation";
 import { NotRetried, RetryFailed } from "../run/RetryFailed";
 import { RunResults } from "../run/RunResults";
 import type { StartCommand } from "../run/command";
+import { useMay } from "../may";
 import { CommandPreview, LeftOutList, useCanRun } from "../run/shared";
 import { hostCounts, runActive, runCancellable, runFailed, runLook, runTitle as listedTitle, shortRun, shortRunPrefix, taskName } from "../run/states";
 import { visible } from "../visible";
@@ -180,7 +181,8 @@ function Follow({ initial }: { initial: Operation }) {
   const progress = useRunEvents(initial.id);
   const operation = progress.operation ?? initial;
   const canRun = useCanRun();
-  const { openRun, setOwnTitle } = useShell();
+  const { me, openRun, setOwnTitle } = useShell();
+  const { onHosts } = useMay();
   const decision = useDecision();
   const cancel = useMutation({ mutationFn: () => api.cancelRun(initial.id) });
   const retries = useQuery({ queryKey: ["run-retries", initial.id], queryFn: () => api.retries(initial.id) });
@@ -193,6 +195,10 @@ function Follow({ initial }: { initial: Operation }) {
     return () => setOwnTitle(undefined);
   }, [ownTitle, setOwnTitle]);
   const repeat = again(operation);
+  const hostIds = operation.status.targets.map((t) => t.spec.hostId);
+  // A new try of what this person may not run is a new request.
+  const asks = me.runRequests === true && !!repeat && !onHosts(hostIds);
+  const mine = operation.requested && operation.createdBy?.userId === me.id;
   const approval = operation.status.approval;
   const held = approval?.decision;
   const who = useWho();
@@ -269,17 +275,17 @@ function Follow({ initial }: { initial: Operation }) {
         </div>
         <div className="actions">
           <CopyCli command={`machinarchy run ${shortRun(operation.id)}`} />
-          {canRun && !runActive(operation.status.state) && repeat && operation.status.targets.length > 0 && (
-            <button type="button" className="btn" onClick={() => openRun(operation.status.targets.map((t) => t.spec.hostId), repeat)}>
+          {(canRun || asks) && !runActive(operation.status.state) && repeat && operation.status.targets.length > 0 && (
+            <button type="button" className="btn" onClick={() => openRun(hostIds, repeat)}>
               Run again
             </button>
           )}
-          {canRun && runCancellable(operation.status.state) && (
+          {(canRun || mine) && runCancellable(operation.status.state) && (
             <button type="button" className="btn" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
               Cancel run
             </button>
           )}
-          {!neverStarted && <RetryFailed operation={operation} />}
+          {!neverStarted && <RetryFailed operation={operation} onAsk={asks ? (ids) => openRun(ids, repeat) : undefined} />}
         </div>
       </header>
       {/* While it waits, the card below shows it. */}
@@ -299,7 +305,7 @@ function Follow({ initial }: { initial: Operation }) {
       )}
       {operation.status.state === "PendingApproval" && (
         <section className="card needs note approval single" aria-label="Approval">
-          <p>Waiting for another person to approve this run.</p>
+          <p>{operation.requested ? "Waiting for an owner to say yes or no." : "Waiting for another person to approve this run."}</p>
           <Approval operation={operation} decision={decision} />
         </section>
       )}

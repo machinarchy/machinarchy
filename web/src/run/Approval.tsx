@@ -13,27 +13,31 @@ import { changeWords } from "../config/format";
 import { HostNames, itemWords } from "../config/PlanChanges";
 import { until } from "../status";
 import { Careful } from "./Careful";
+import { roleMissingIn, SEES } from "./asking";
 import { caution, commandOf } from "./caution";
 import { OnlyOwner, useOnlyOwner } from "./OnlyOwner";
 import { confirmWord, MAX_PREPARE_ALONE, PREPARE, Preparation } from "./Preparation";
 import { Refusal } from "./Refusal";
 import { ShareRun } from "./ShareRun";
 import { shortRun } from "./states";
+import { WhyItWaits } from "./WhyItWaits";
 import { quote } from "./shared";
 import { visible } from "../visible";
 import { may } from "../may";
 
 const APPLY = "config.apply";
 
-type Decision = UseMutationResult<Operation, Error, { id: string; decision: "approve" | "reject"; code?: string }>;
+type Chosen = { id: string; decision: "approve" | "reject"; code?: string; roleMissingIn?: string[] };
+type Decision = UseMutationResult<Operation, Error, Chosen>;
 
 // The page keeps the decision, so a refusal stays shown after the run has left
 // the waiting state.
 export function useDecision(): Decision {
   const queries = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, decision, code }: { id: string; decision: "approve" | "reject"; code?: string }) => api.decideRun(id, decision, code),
-    // Also after a refusal: someone else decided, or the window closed.
+    mutationFn: ({ id, decision, code, roleMissingIn }: Chosen) => api.decideRun(id, decision, code, roleMissingIn),
+    // Also after a refusal: someone else decided, the window closed, or whoever
+    // asked lost the right to run it and the owner has to read that first.
     onSettled: (_run, _error, { id }) =>
       Promise.all([["approvals"], ["runs"], ["run", id]].map((queryKey) => queries.invalidateQueries({ queryKey }))),
   });
@@ -44,8 +48,9 @@ export { visible };
 
 export function Approval({ operation, decision }: { operation: Operation; decision: Decision }) {
   const { me } = useShell();
-  const canSee = may(me).somewhere;
   const starter = operation.createdBy?.userId === me.id;
+  // Whoever asked for a run reads what they asked for.
+  const canSee = may(me).somewhere || (starter && !!operation.requested);
   const task = operation.spec?.task;
   const apply = useApply(operation, canSee);
   const owner = may(me).owner && !starter;
@@ -63,7 +68,9 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   const seen = canSee && !!task && (task.name === APPLY ? apply.complete : task.name === PREPARE ? !!task.input?.lists?.every((l) => l.login) : !!task.input || task.name !== "exec.run");
   const about = canSee && caution(commandOf(task));
   const expires = operation.status.approval?.expiresAt;
-  const send = (verb: "approve" | "reject") => decision.mutate({ id: operation.id, decision: verb });
+  // What stands on the page goes with the yes.
+  const missing = roleMissingIn(operation.spec?.approvalReasons);
+  const send = (verb: "approve" | "reject") => decision.mutate({ id: operation.id, decision: verb, roleMissingIn: missing });
   const hosts = operation.status.targets.map((t) => visible(t.spec.displayName));
   const where = useWhere(operation.status.targets.map((t) => t.spec.hostId));
   const left = expires && until(expires);
@@ -86,6 +93,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
           ))}
         </span>
       </p>
+      {may(me).owner && <WhyItWaits operation={operation} asker={starter ? undefined : asker} />}
       {operation.spec?.reason && <p>Reason: {visible(operation.spec.reason)}</p>}
       {!canSee ? (
         <p className="small muted">What would run is shown to operators and owners.</p>
@@ -103,7 +111,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
           mine={starter}
           disabled={!seen}
           word={task?.name === PREPARE ? confirmWord(operation) : undefined}
-          confirm={(code) => decision.mutateAsync({ id: operation.id, decision: "approve", code })}
+          confirm={(code) => decision.mutateAsync({ id: operation.id, decision: "approve", code, roleMissingIn: missing })}
           onReject={() => (starter ? withdraw.mutate() : send("reject"))}
           rejectLabel={starter ? "Cancel the request" : "Reject"}
         />
@@ -129,7 +137,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
       )}
       {!owner && !confirms && (
         <p className="small muted">
-          {starter ? "You started this, so another owner must decide it." : "An owner who didn't start this can approve or reject it."}
+          {starter ? (operation.requested ? `You asked for this, and an owner decides. ${SEES}` : "You started this, so another owner must decide it.") : "An owner who didn't start this can approve or reject it."}
         </p>
       )}
       {starter && !alone && <ShareRun id={operation.id} />}

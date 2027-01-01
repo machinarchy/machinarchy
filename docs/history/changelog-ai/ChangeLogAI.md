@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — The web UI asks for a run, and an owner reads why (125.7)
+
+- Run window: where somebody may only look, the button reads **Ask for approval** and the foot says that they see whether it worked, not what it printed. Templates are not offered to who can only ask. Without the setting nothing changes.
+- The page of a run: the author sees the command, can cancel it and can **Ask again where it failed**.
+- Approvals and the page of a run: that the author may only look, and where, is the first line. **Approve run** sends these environments; after a 409 the new reason is shown. Requests of one person stand together, decided one by one.
+- Members says what a reader can do here. New lines under **What's new**.
+
+Checks: all 676 web tests, type check and build pass; 13 of the tests are new. Tried on a real server with SQLite in a browser, as reader and as owner: asking, approving, a role given and taken while the page was open, both refusals without the right list, removing the author, asking again. Run window, run page and Approvals in both themes at 1280 and 390 px; Members only light at 1280 px. The hosts there did not answer over SSH, so a run that succeeds was not seen.
+
 ## 2027-01-01 — The CLI asks for a run and shows whose role is missing (125.7)
 
 - `run --ask-approval` asks where one may only look. `run ID --retry-failed` takes `--ask-approval` and `--reason`.

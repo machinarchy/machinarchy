@@ -105,6 +105,8 @@ export interface Me {
   role?: string;
   /** Roles in single environments, which add to role (ADR-131 §3). */
   environmentRoles?: { environmentId: number; environment: string; role: string }[];
+  /** Who may only look can ask an owner to run a command here (ADR-139). */
+  runRequests?: boolean;
   /** The server requires a second factor of its owners, and this one has none: the session can only set it up. */
   secondFactorSetupRequired?: boolean;
 }
@@ -316,6 +318,8 @@ export interface OperationSummary {
   titleHidden?: boolean;
   /** The template that built the run. */
   template?: { id: string; name: string; revision: number };
+  /** Whoever asked had no right to run it and asked an owner. */
+  requested?: boolean;
   /** How many of the run's hosts are in each state. */
   targets: Record<string, number>;
 }
@@ -432,8 +436,10 @@ export interface Provenance {
 /** A host a run does not go to, and why. */
 /** Why a run waits for a second person. */
 export interface ApprovalReason {
-  code: "program" | "program_unknown" | "hosts" | "root" | "asked";
+  code: "program" | "program_unknown" | "hosts" | "root" | "asked" | "role";
   program?: string;
+  /** With "role": where whoever asked may not run. */
+  environments?: string[];
   moreThan?: number;
 }
 
@@ -468,6 +474,8 @@ export interface Operation {
   startedAt?: string;
   finishedAt?: string;
   createdBy?: { userId?: number; apiTokenId?: number };
+  /** Whoever asked had no right to run it: an owner decided. */
+  requested?: boolean;
   /** Set on a run a schedule started. */
   scheduleId?: string;
   spec?: {
@@ -481,6 +489,8 @@ export interface Operation {
     leftOut?: LeftOutHost[];
     /** Why it was started; left out for a reader. */
     reason?: string;
+    /** Why it waits, or waited, for a second person. */
+    approvalReasons?: ApprovalReason[];
   };
   status: {
     state: string;
@@ -1213,8 +1223,13 @@ export const api = {
   join: (token: string, username: string, password: string) =>
     request<{ username: string }>("/api/auth/invitations/accept", { method: "POST", body: JSON.stringify({ token, username, password }) }),
   // Here and in the three others like it, a code confirms the change as the only owner.
-  decideRun: (id: string, decision: "approve" | "reject", code?: string) =>
-    request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST", headers: fresh(code) }),
+  /** roleMissingIn: where whoever asked may not run, as the page showed it. The server refuses an approval that leaves one out. */
+  decideRun: (id: string, decision: "approve" | "reject", code?: string, roleMissingIn: string[] = []) =>
+    request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, {
+      method: "POST",
+      headers: fresh(code),
+      ...(decision === "approve" && roleMissingIn.length > 0 ? { body: JSON.stringify({ roleMissingIn }) } : {}),
+    }),
   planProvenance: (id: string) => request<Provenance>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/provenance`),
   provenance: (id: string) => request<Provenance>(`/api/v1/managed/operations/${encodeURIComponent(id)}/provenance`),
   // One page at a time, newest first: a workspace keeps many plans and rollouts.

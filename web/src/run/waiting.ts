@@ -3,7 +3,7 @@
 // else, so it does not count as waiting for you, unless you are the only owner:
 // then it is yours to confirm.
 import { useQuery } from "@tanstack/react-query";
-import { api, type Me, type WaitingWorkflowRun } from "../api";
+import { api, type Me, type OperationSummary, type WaitingWorkflowRun } from "../api";
 
 export function useWaiting({ id: me, role }: Pick<Me, "id" | "role">) {
   const runs = useQuery({ queryKey: ["approvals"], queryFn: api.pendingRuns, refetchInterval: 10_000 });
@@ -14,7 +14,7 @@ export function useWaiting({ id: me, role }: Pick<Me, "id" | "role">) {
   const count = (runs.data?.length ?? 0) + (rollouts.data?.length ?? 0) + (workflows.data?.items.length ?? 0) + (enforcement.data?.items.length ?? 0);
   const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: role === "owner" && count > 0, retry: false });
   const alone = role === "owner" && members.data?.filter((member) => member.role === "owner").length === 1;
-  const [runsForYou, runsYours] = split(runs.data, (r) => alone || r.createdBy?.userId !== me);
+  const [runsForYou, runsYours] = split(runs.data && byPerson(runs.data), (r) => alone || r.createdBy?.userId !== me);
   const [rolloutsForYou, rolloutsYours] = split(rollouts.data, (r) => alone || r.actor?.userId !== me);
   // Neither whoever started a workflow run nor whoever last resumed it may decide.
   const yours = (r: WaitingWorkflowRun) => r.createdByUserId === me || r.actor?.userId === me;
@@ -27,6 +27,16 @@ export function useWaiting({ id: me, role }: Pick<Me, "id" | "role">) {
     runsForYou, rolloutsForYou, workflowsForYou, enforcementForYou,
     runsYours, rolloutsYours, workflowsYours, enforcementYours,
   };
+}
+
+/** The runs of one person stand together, each person where their newest run was. */
+function byPerson(runs: OperationSummary[]): OperationSummary[] {
+  const people = new Map<unknown, OperationSummary[]>();
+  for (const run of runs) {
+    const who = run.createdBy?.userId ?? run.id;
+    people.set(who, [...(people.get(who) ?? []), run]);
+  }
+  return [...people.values()].flat();
 }
 
 function split<T>(items: T[] | undefined, forYou: (item: T) => boolean): [T[], T[]] {
