@@ -2,7 +2,7 @@
 // from the same place (owner, 2026-12-25). A private key never goes through the
 // browser: the server makes it, or the CLI sends it (ADR-108, ADR-110 §4).
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { api, type AccessProfile, type GeneratedProfile } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Icon } from "../components/Icon";
@@ -77,12 +77,22 @@ export function KeyPicker({
   );
 }
 
+export interface KeyDraft {
+  own: boolean;
+  user: string;
+  /** Until something is typed here, the name follows the user. */
+  name?: string;
+}
+export const noDraft: KeyDraft = { own: false, user: "" };
+
 /**
  * A new key. The server makes it and keeps the private half, or the person adds
  * a file of their own with the CLI. known are the names that exist already, so
  * that the one the CLI adds is noticed.
  */
 export function NewKey({
+  draft,
+  onDraft,
   made,
   known,
   onMade,
@@ -90,6 +100,9 @@ export function NewKey({
   onRefresh,
   onBack,
 }: {
+  /** What is typed, kept by the caller so that Back loses nothing. */
+  draft: KeyDraft;
+  onDraft: (draft: KeyDraft) => void;
   made: GeneratedProfile | null;
   known: AccessProfile[];
   onMade: (profile: GeneratedProfile) => void;
@@ -98,9 +111,10 @@ export function NewKey({
   onBack?: () => void;
 }) {
   const owner = useMay().owner;
-  const [own, setOwn] = useState(false);
-  const [user, setUser] = useState("");
-  const [typedName, setName] = useState<string>();
+  const { own, user, name: typedName } = draft;
+  const setOwn = (own: boolean) => onDraft({ ...draft, own });
+  const setUser = (user: string) => onDraft({ ...draft, user });
+  const setName = (name: string) => onDraft({ ...draft, name });
   const name = typedName ?? (user.trim() ? `${user.trim()}-key` : "");
   const create = useMutation({
     mutationFn: () =>

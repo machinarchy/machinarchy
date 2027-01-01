@@ -5,5 +5,8 @@
 // between two ` is a command.
 export const NEWS = {
   id: "2027-01-03",
-  lines: ["Without a connection a red line under the top bar says so, and how old is what you see. It goes away by itself."],
+  lines: [
+    "Without a connection a red line under the top bar says so, and how old is what you see. It goes away by itself.",
+    "The forms for hosts, configurations and assignments ask before something you typed is lost.",
+  ],
 };

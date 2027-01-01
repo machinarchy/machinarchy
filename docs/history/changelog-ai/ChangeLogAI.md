@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — A form asks before something typed is lost (137.3)
+
+- The forms for a host (the window and the page, over SSH and with an agent), a configuration, an assignment and a pause ask **Leave without saving?** at Esc, Close, Cancel, a click beside the form, a link and Back. A reload or a closed tab is asked about by the browser. An unchanged form, one that was put back as it was, and one that was saved do not ask.
+- `useUnsaved` (`web/src/components/Unsaved.tsx`) does it for any form. The router can block only routes declared as data, so it stands in the way of the router's `push`, `replace` and `go`, and hears Back before the router. That listener is set when the file is loaded: a real browser calls the listeners of the window in the order they came, `capture` or not, which jsdom does not show.
+- What is typed is written nowhere. In "New key" the button **Back** keeps the user and the name of the key while the form is open.
+- Known limits: the Run window does not ask yet; a session that ends by itself leads to the sign-in page without a question.
+- Affected: `web/src/components/Unsaved.tsx`, `web/src/pages/ConfigForm.tsx`, `AssignmentForm.tsx`, `AddHost.tsx`, `AddHostSteps.tsx`, `KeyPicker.tsx`, `web/src/news.ts`, `docs/user/web-ui.md`.
+
+Checks: twelve failing tests first (`unsaved.test.tsx`); then all 684 web tests, type check, build of the UI and the demo, docs tests and lint. A run of the web tests beside lint and two builds had six timeouts of one second; alone everything passed. In a browser with a local server on SQLite: a new configuration in dark and a host with an agent in light, both at 1280 and 390 px, with Esc, Back or a link, and the server stopped and started with a name typed, which stayed. Not seen in a browser: the forms for an assignment and a pause, the question of the browser at a reload. Not run: the end-to-end tests, Firefox, Safari, a real phone.
+
 ## 2027-01-01 — Without a connection every page says so (137.4)
 
 - A line under the top bar says that there is no connection, or that the server cannot read its data, and from when the page is. Until now only a run said it, and every other page looked live; without a network the foot of the menu even went on saying "Server ok".

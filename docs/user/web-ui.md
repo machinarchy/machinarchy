@@ -334,6 +334,15 @@ reload. As soon as the server answers, the page is read again, and then the line
 goes away by itself. **The server is not ready** means that the server answers but
 cannot read its data, for example because its database is away.
 
+### When you leave a form
+
+The forms for a host, a configuration, an assignment and a pause ask **Leave
+without saving?** when you typed or changed something and then press Esc or Back,
+click beside the form, or follow a link. **Keep editing** leaves everything as it
+was; **Discard** throws it away. When you reload or close the tab, the browser asks
+in its own words. What you typed is kept nowhere else, so after **Discard** it is
+gone. An unchanged form closes without a question. The Run window does not ask yet.
+
 ### The page of a Host
 
 <picture>
