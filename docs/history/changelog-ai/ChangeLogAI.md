@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — The docs name the release of each change
+
+- **Fixed (docs):** 41 rows of the upgrade notes still said "next after" an older release, back to 0.48.0. Each now names the release that brought the change, found from Git tags; one note was written later than its change (migration 56, released in 0.56.0). Two rows moved, because the list goes from new to old. No other text in them changed.
+- "What comes next" says that the pages for rights and files are in 0.66.0 and the agent with one paste in 0.67.0. The design notes name 125.7 for what a reader will see, because ADR-139 is accepted.
+- Affected: `docs/operator/upgrade-notes.md`, `docs/product/next.md`, `docs/design/README.md`.
+
+Checks: docs tests and `make fmt-check` pass; a comparison shows that the rows differ only in the release and the order. Not run: everything else, no code changed.
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.

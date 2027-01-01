@@ -26,7 +26,11 @@ already there is in the [changelog](../../CHANGELOG.md).
   ([decision](../adr/ADR-136-cli-trusts-a-servers-own-authority-by-fingerprint.md)).
   Since 0.65.0 `machinarchy server init` prints the command with the
   fingerprint in it, and turns agents on for a new server.
-- **The agent comes with one paste**, in the next release
+- **Pages for who may do what, and for files**, released in 0.66.0
+  ([decision](../adr/ADR-131-who-may-do-what.md),
+  [files](../adr/ADR-132-configuration-files.md)): see in the browser what
+  `machinarchy rights` and `machinarchy files` say.
+- **The agent comes with one paste**, released in 0.67.0
   ([how](../operator/agents.md#enrolling-a-host)): the server hands out the
   installer and the agent, so a host needs no internet for it. With an assignment
   named, what it may change as root stands in the same line.
@@ -41,7 +45,6 @@ already there is in the [changelog](../../CHANGELOG.md).
 
 | What | Why |
 |---|---|
-| **Pages for who may do what, and for files** ([decision](../adr/ADR-131-who-may-do-what.md), [files](../adr/ADR-132-configuration-files.md)) | See in the browser what `machinarchy rights` and `machinarchy files` say today |
 | **Approval rules that know the environment and the command** ([picture](../design/screens/Rules.png)) | In production, `systemctl status` starts at once and `systemctl restart` waits for a second person |
 | **People who may approve but not run,** and a message when a change waits | The right person decides in time |
 | **A changed file restarts its service** | A new nginx configuration is used at once, not at the next restart |
