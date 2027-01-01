@@ -88,7 +88,7 @@ When a reply is lost, the CLI shows the `--idempotency-key KEY` that makes it sa
 
 `--retry N [--retry-backoff DURATION]` tries a failed host again, up to N tries in all; use it only for a program that is safe to run twice. Attached runs only.
 
-Reading output needs the right to run commands: readers see states and exit codes, not output. The full description is in [commands.md](commands.md#running-programs).
+Reading output needs the right to run commands: readers see states and exit codes, not output. Where the server allows it, a reader can [ask an owner for a run](commands.md#running-programs). The full description is in [commands.md](commands.md#running-programs).
 
 On a host with the agent, `hosts trust NAME` settles that
 [two machines used one identity](../operator/agents.md#two-machines-with-one-identity).

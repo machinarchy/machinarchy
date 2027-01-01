@@ -5,7 +5,9 @@ Running commands on hosts: approval, host keys, detached and privileged executio
 ## Run approval
 
 By default every run starts as soon as an operator or owner confirms it. You can
-make some runs wait for a second person (ADR-066). Both rules are off unless set:
+make some runs wait for a second person (ADR-066). Both rules are off unless set.
+People without the right to run can be allowed to [ask for a
+run](#asking-without-the-right-to-run).
 
 - `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (`0` = off, otherwise 1-200): a run on
   more hosts than this waits. For agent capabilities, this rule skips the
@@ -36,12 +38,13 @@ rule asks. When no other owner could approve it, it is refused with 409 instead 
 waiting for nobody. A schedule cannot ask.
 
 A held run says why it waits in `spec.approvalReasons`: `program`,
-`program_unknown`, `hosts`, `root`, and `asked` for by choice. Who may not see the
+`program_unknown`, `hosts`, `root`, `asked` for by choice, and `role` with the
+`environments` where its author may not run now. Who may not see the
 arguments sees `asked` only. `POST /api/v1/managed/operations/preview` with `run`
 (a task or a template) says the same before the run is sent, with who could
 approve it (`other`, `self` for the only owner, `nobody`) and whether the program
-is allowed. It answers this only for a caller who may run on all of these hosts,
-and the submission decides again.
+is allowed. It answers this only for a caller who may run on all of these hosts, or
+may ask for it, and the submission decides again.
 
 A held run has the state `PendingApproval`; the Operation controller only
 starts queued runs, so it cannot start. `POST /api/v1/managed/operations/{id}/approve`
@@ -53,6 +56,20 @@ as submitted; rejecting cancels it. Each outcome is a chained audit event
 creation event carries `approval: required`, and `approval_asked: by_choice` when
 its actor asked). A host with a waiting run cannot be
 deleted. The controller's own fact refresh is never held.
+
+**The author's right is checked again at the approval** (ADR-139 §6), for every
+waiting run and with or without the setting below. People lose a role and hosts move
+to another environment while a run waits. The reason `role` says where the author may
+not run now, worked out on each read. An approval must name these environments in
+`roleMissingIn`; when one is not named, also because it came after the owner looked,
+it is refused with 409 `author_role_missing` and nothing starts. The web UI and the CLI send what they
+showed. An author who is gone, or whose API token is revoked, ends the run; where only
+an owner may start a task, the author must still be one.
+
+**Removing a member cancels what of theirs waits:** runs, rollouts and workflow runs
+that wait for a decision and of which nothing has run. Each is an audit event with the
+reason `member_removed`. A rollout or workflow run that has begun goes on by its own
+rules, and its next approval is refused.
 
 **Accounts one person set up count as one person for 7 days** (ADR-122), so that
 nobody approves their own change with a second account. An account is set up by
@@ -103,6 +120,37 @@ is bound to the same hosts, arguments, stage and version as an approval.
 Upgrading: a server that already sets `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`
 starts holding large `service.control` runs; automation that expects them to
 start at once gets `PendingApproval` (CLI exit code 10).
+
+<a id="asking-without-the-right-to-run"></a>
+### Asking without the right to run
+
+With `MACHINARCHY_RUN_REQUESTS_ENABLED=true` (default `false`) somebody who may only
+look can ask for a run, and nothing starts without an owner's yes
+([ADR-139](../adr/ADR-139-a-reader-asks-an-owner-starts.md)). Set it for every process
+that serves the API. It takes effect with a restart. Switched off again, what waits
+already can still be decided.
+
+- **Who:** signed-in members. An API token never asks; it is refused as before. A
+  member who is an operator in some environments asks as soon as one host is outside
+  them, and then the whole run waits.
+- **What:** one program with its arguments, at most 1,000 bytes and without characters
+  that nobody sees. No template, no agent capability, no plan or apply, no schedule and
+  no workflow. The execution policy, protected environments and the target rules hold
+  as for every run.
+- **How:** with `askApproval`, `machinarchy run --ask-approval`, or the button **Ask for
+  approval**. Without it the answer is 403 and says that one can ask.
+- **How many:** at most 5 of one person wait at once and 20 in 24 hours, then 409
+  `run_request_limit`. The limits are not a setting.
+- **What the owner sees:** the full command, first of all that the person may only look
+  and where, and every other reason to wait. The yes starts this one run and gives no
+  right to run more. Who may approve is as above, also for accounts that one person set up.
+- **What the person sees:** their own command and reason, the state and the exit code of
+  each host, never the output. They can cancel what they asked for. Other readers see
+  neither the command nor the reason.
+
+By asking, a member can learn whether a single command is allowed. The list of allowed
+programs is not shown. A command can also send data elsewhere by itself, as with every
+run. Turn this on when at least two owners look at requests.
 
 Not covered: notifications of waiting runs (list them with `machinarchy run
 --state PendingApproval`), approval by more than one person, and changing the

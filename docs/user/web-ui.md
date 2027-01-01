@@ -367,6 +367,14 @@ one stopped answering, and its page leads you to the fix.
 Running needs the `operator` or `owner` role. A `reader` can open the panel but
 not press Run.
 
+If the server [lets readers ask](../operator/execution.md#asking-without-the-right-to-run),
+the button reads **Ask for approval** wherever your role can look, not run, and the
+foot says so. An owner then sees the exact command and the Hosts and says yes or no.
+You see whether it worked, not what it printed. One Host where you may not run is
+enough to make the whole run a request. You can ask for a command, not for a template.
+On the page of the run you can take it back with **Cancel run** or, when it failed,
+**Ask again where it failed**.
+
 1. Press **Run**, or select Hosts in the list, or press **Run a command** on
    a Host's page.
 2. **What**: type a whole command, for example `df -h /var`. The list under the
@@ -467,6 +475,13 @@ what the plan observed on each Host. Control characters are spelled out as
 **Would change**, last those that are **Already right**. An apply split into
 several runs is decided one run at a time. **In the
 terminal** opens the commands that do the same.
+
+**Somebody may only look** is the first line of a run whose author has no right to run
+it, with the environments. Your yes starts this one run as it is shown and gives them
+no right to run more. Several requests of one person stand together; you decide each by
+itself. It can also appear on a run that waited for another reason, when its author lost
+the role or a Host moved. If that happens while you look, **Approve** is refused once,
+and the page shows the new reason.
 
 **Rollouts** that wait for a decision show the Hosts by batch, each item's
 desired state and what the plan observed on each Host. A rollout with a canary
@@ -685,7 +700,8 @@ without case, and Enter goes to the next match. The server keeps a bounded part
 of each output and clears old output; the page says when part is missing.
 
 A `reader` sees runs, states and exit codes, but no output, and "Command hidden"
-in place of a command that no template named.
+in place of a command that no template named. What they asked for themselves they see
+with its command.
 
 ### Retry failed hosts
 

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-01 — Docs for asking without the right to run (125.7)
+
+- How it works, who sees what and the new checks at an approval: `docs/operator/execution.md`, the setting in `settings.md` and `.env.example`, what it opens up in `threat-model.md`, three upgrade notes. The user guide, the CLI pages, the CLI specification and the design parity page follow. ADR-139 is marked as implemented.
+
+Checks: the tests of `docs` (links, ADR index) pass.
+
 ## 2027-01-01 — The web UI asks for a run, and an owner reads why (125.7)
 
 - Run window: where somebody may only look, the button reads **Ask for approval** and the foot says that they see whether it worked, not what it printed. Templates are not offered to who can only ask. Without the setting nothing changes.
