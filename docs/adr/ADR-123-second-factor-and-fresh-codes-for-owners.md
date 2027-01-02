@@ -7,6 +7,7 @@
 **Builds on:** ADR 0003, ADR-060, ADR-115, ADR-116, ADR-118
 **Amended by:** [ADR-127](ADR-127-one-switch-stops-new-runs.md) (2027-01-01): §5, allowing new runs again needs a fresh code too
 **Amended by:** [ADR-133](ADR-133-hosts-are-prepared-from-machinarchy.md) (2026-12-26, not built yet): §5 and §6, the only owner may confirm a `hosts prepare` with a fresh code
+**Amended by:** [ADR-140](ADR-140-one-webhook-tells-the-team.md) (2027-01-01, not built yet): §5, turning on an address for messages needs a fresh code
 
 ## Context
 
