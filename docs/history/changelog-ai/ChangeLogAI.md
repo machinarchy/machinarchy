@@ -151,6 +151,22 @@ Checks: the docs tests pass. No code changed, so nothing else was run.
 
 Checks: the docs tests pass. No code changed, so nothing else was run. The chat tools were read in their documentation, not tried.
 
+## 2027-01-01 — Accepted: try one host first, and stop after N failed hosts
+
+- The owner accepted ADR-141 as proposed and answered its five questions: an exact limit, one approval for both parts, the run ends when the first host fails, random hosts are the whole run, and schedules take no limit in the first version. Nothing is built yet.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests pass. No product code changed, so no other tests were run.
+
+## 2027-01-01 — A decision proposed: try one host first, and stop after N failed hosts
+
+- ADR-141 is a proposal for the owner; nothing is built. A plain run gets two optional settings: a first host, after which it waits up to 24 hours for a person, and a limit on failed hosts that holds exactly.
+- It stays one run with one approval, so a first host is no way round "more than N hosts". Hosts that were never reached are called "not started", and a retry takes them.
+- ADR-066 names the amendment as proposed.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests pass. No product code changed, so no other tests were run.
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.
