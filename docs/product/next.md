@@ -48,7 +48,7 @@ already there is in the [changelog](../../CHANGELOG.md).
 | **Approval rules that know the environment and the command** ([picture](../design/screens/Rules.png)) | In production, `systemctl status` starts at once and `systemctl restart` waits for a second person |
 | **People who may approve but not run,** and a message when a change waits | The right person decides in time |
 | **A changed file restarts its service** | A new nginx configuration is used at once, not at the next restart |
-| **One switch that stops new runs** ([proposal](../adr/ADR-127-one-switch-stops-new-runs.md), [picture](../design/screens/StopRuns.png)) | When something goes wrong, nothing new starts until an owner says so. Not decided yet |
+| **One switch that stops new runs** ([decision](../adr/ADR-127-one-switch-stops-new-runs.md), [picture](../design/screens/StopRuns.png)) | When something goes wrong, nothing new starts until an owner says so |
 | **Schedules and the audit trail in the browser** | Switch a schedule on or off, and read who did what, without the CLI |
 | **One host first, then the rest** | A command that fails on many hosts stops early |
 | **`machinarchy demo`** | Try asking, approving and running on your own computer, with practice hosts |
