@@ -1126,7 +1126,12 @@ export const api = {
   me: () => request<Me>("/api/v1/me"),
   version: () => request<{ version: string }>("/api/v1/version"),
   // Not under /api: a 503 here is an answer (a dependency is down), not a failure to reach the server.
-  ready: () => fetch("/healthz/ready").then((response) => response.ok),
+  ready: (signal?: AbortSignal) =>
+    fetch("/healthz/ready", { signal }).then((response) => {
+      // A proxy answers for a server that is gone.
+      if (response.status === 502 || response.status === 504) throw new ApiError(response.status, `Request failed (${response.status})`);
+      return response.ok;
+    }),
   /** An owner with a second factor also sends a code; without one the server answers `second_factor_required`. Gives the sign-in before this one. */
   login: (login: string, password: string, code?: string) =>
     request<{ previousSignIn?: PreviousSignIn } | undefined>("/api/auth/login", {

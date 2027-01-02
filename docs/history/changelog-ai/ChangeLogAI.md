@@ -107,6 +107,27 @@ Checks: see the entry "Somebody who may only look can ask for a run" of this day
 
 Checks: `make fmt`, lint (0 issues), all Go packages with the race detector on SQLite, among them the authorization matrix with the setting on and off; `internal/store` on PostgreSQL 16, and the tests of requests, approvals, removal and rights of `internal/service` and `internal/bootstrap` there; `make api-docs`, and `make api-compat` against 0.67.0. `make test-postgres` itself stopped at Go's limit of 10 minutes on a busy machine; its tests passed in parts with a longer limit. Not run: the end-to-end, HA and load tests against real hosts, the rest of those two packages on PostgreSQL.
 
+## 2027-01-01 — A form asks before something typed is lost (137.3)
+
+- The forms for a host (the window and the page, over SSH and with an agent), a configuration, an assignment and a pause ask **Leave without saving?** at Esc, Close, Cancel, a click beside the form, a link and Back. A reload or a closed tab is asked about by the browser. An unchanged form, one that was put back as it was, and one that was saved do not ask.
+- `useUnsaved` (`web/src/components/Unsaved.tsx`) does it for any form. The router can block only routes declared as data, so it stands in the way of the router's `push`, `replace` and `go`, and hears Back before the router. That listener is set when the file is loaded: a real browser calls the listeners of the window in the order they came, `capture` or not, which jsdom does not show.
+- What is typed is written nowhere. In "New key" the button **Back** keeps the user and the name of the key while the form is open.
+- Known limits: the Run window does not ask yet; a session that ends by itself leads to the sign-in page without a question.
+- Affected: `web/src/components/Unsaved.tsx`, `web/src/pages/ConfigForm.tsx`, `AssignmentForm.tsx`, `AddHost.tsx`, `AddHostSteps.tsx`, `KeyPicker.tsx`, `web/src/news.ts`, `docs/user/web-ui.md`.
+
+Checks: twelve failing tests first (`unsaved.test.tsx`); then all 684 web tests, type check, build of the UI and the demo, docs tests and lint. A run of the web tests beside lint and two builds had six timeouts of one second; alone everything passed. In a browser with a local server on SQLite: a new configuration in dark and a host with an agent in light, both at 1280 and 390 px, with Esc, Back or a link, and the server stopped and started with a name typed, which stayed. Not seen in a browser: the forms for an assignment and a pause, the question of the browser at a reload. Not run: the end-to-end tests, Firefox, Safari, a real phone.
+
+## 2027-01-01 — Without a connection every page says so (137.4)
+
+- A line under the top bar says that there is no connection, or that the server cannot read its data, and from when the page is. Until now only a run said it, and every other page looked live; without a network the foot of the menu even went on saying "Server ok".
+- The line goes away by itself, but only after everything shown was read again, so old data never stands there without it.
+- The foot of the menu, **Settings › Server** and the line share one check (`useServerStatus`): every 30 seconds, every 5 while the server is gone, and at once when the event stream breaks or the browser goes offline. No answer in 10 seconds counts as none. A server that is not ready but still gives its data, for example when only its agent gateway is down, shows no line.
+- When only the event stream fails, for example behind a proxy, the hosts are read with every check instead.
+- Reads no longer wait for what the browser thinks of the network (`networkMode: "always"`). `useRunEvents` is unchanged.
+- Affected: `web/src/live.ts`, `web/src/components/ServerStatus.tsx`, `Frame.tsx`, `web/src/pages/Settings.tsx`, `web/src/api.ts`, `start.tsx`, `styles.css`, `news.ts`, `docs/user/web-ui.md`.
+
+Checks: seven failing tests first (`connection.test.tsx`); then all 670 web tests, type check, build, docs tests and lint. In a browser with a local server on SQLite that was stopped and started again: the line came, and went without a reload, in both themes at 1280 and 390 px. Not run: the end-to-end tests, a real phone, a real proxy, a network that swallows everything (by test only).
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.

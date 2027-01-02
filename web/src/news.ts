@@ -7,7 +7,7 @@ export const NEWS = {
   id: "2027-01-03",
   lines: [
     "If your server allows it, people who may only look can ask for a command. Nothing starts without an owner's yes.",
-    "When whoever asked may not run commands themselves, the approval says so first.",
     "Removing a member cancels what of theirs still waits for a yes.",
+    "Forms ask before something you typed is lost. Without a connection, a red line says how old is what you see.",
   ],
 };

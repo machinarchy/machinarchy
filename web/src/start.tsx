@@ -20,6 +20,9 @@ export function start(Router: ComponentType<{ children: ReactNode }>) {
     if (error instanceof ApiError && error.status === 401) void queries.invalidateQueries({ queryKey: ["me"] });
   };
   const queries: QueryClient = new QueryClient({
+    // What the browser thinks of the network says nothing about a server on this
+    // computer. A read that waits for it would leave old data without a word.
+    defaultOptions: { queries: { networkMode: "always" } },
     queryCache: new QueryCache({
       onError: (error, query) => {
         if (query.queryKey[0] !== "me") expired(error);
