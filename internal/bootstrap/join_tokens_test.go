@@ -19,6 +19,7 @@ type joinTokenAnswer struct {
 	Token         string            `json:"token"`
 	Username      string            `json:"username"`
 	PublicKey     string            `json:"publicKey"`
+	Connector     string            `json:"connectorKind"`
 }
 
 type joinSetup struct {
@@ -130,7 +131,15 @@ func TestJoinTokens(t *testing.T) {
 		}
 		c.mustJSON(http.MethodPost, "/api/v1/managed/access-profiles", owner, map[string]any{"name": "agent",
 			"spec": map[string]any{"connectorKind": "agent", "enabled": true}}, http.StatusCreated, &agentProfile)
-		refused(http.StatusBadRequest, "agent", request(map[string]any{"name": "n7", "accessProfileId": agentProfile.ID}))
+		// An entry for agents needs no key; a disabled one lets nobody in.
+		var forAgents joinTokenAnswer
+		c.mustJSON(http.MethodPost, path, owner, request(map[string]any{"name": "n7", "accessProfileId": agentProfile.ID}), http.StatusCreated, &forAgents)
+		if forAgents.Connector != "agent" || made.Connector != "ssh" || forAgents.Username != "" || forAgents.PublicKey != "" {
+			t.Errorf("agent token = %+v, ssh token = %+v", forAgents, made)
+		}
+		c.mustJSON(http.MethodPut, "/api/v1/managed/access-profiles/"+agentProfile.ID, owner, map[string]any{"expectedRevision": 1,
+			"spec": map[string]any{"connectorKind": "agent", "enabled": false}}, http.StatusCreated, nil)
+		refused(http.StatusBadRequest, "disabled", request(map[string]any{"name": "n8", "accessProfileId": agentProfile.ID}))
 
 		// A protected environment asks for its name.
 		var prod struct {

@@ -22,10 +22,10 @@ func (s *operationBuilder) operationTargets(ctx context.Context, workspaceID dom
 // in the environment of every host, and refuses the whole run naming each
 // environment that is missing (ADR-111 §4). Hosts are never skipped.
 func (s *operationBuilder) operationTargetsFor(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, connectors ...resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
-	return s.buildTargets(ctx, &principal, principal.WorkspaceID, hostIDs, connectors)
+	return s.buildTargets(ctx, &targetCaller{principal: principal}, principal.WorkspaceID, hostIDs, connectors)
 }
 
-func (s *operationBuilder) buildTargets(ctx context.Context, caller *domain.Principal, workspaceID domain.WorkspaceID, hostIDs []resource.ID, connectors []resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
+func (s *operationBuilder) buildTargets(ctx context.Context, caller *targetCaller, workspaceID domain.WorkspaceID, hostIDs []resource.ID, connectors []resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
 	targets := make([]resource.OperationTargetSpec, 0, len(hostIDs))
 	found, environmentIDs, err := s.readTargetHosts(ctx, caller, workspaceID, hostIDs)
 	if err != nil {
@@ -33,7 +33,7 @@ func (s *operationBuilder) buildTargets(ctx context.Context, caller *domain.Prin
 	}
 	// Before the hosts' own state is judged: who may run comes first.
 	if caller != nil {
-		if err := s.scope.requireIn(ctx, *caller, domain.PermissionRunsExecute, environmentIDs...); err != nil {
+		if err := caller.requireRun(ctx, s.scope.environments, environmentIDs); err != nil {
 			return nil, err
 		}
 	}
@@ -143,7 +143,7 @@ func someHosts(names []string) string {
 	return strings.Join(names, ", ")
 }
 
-func (s *operationBuilder) readTargetHosts(ctx context.Context, caller *domain.Principal, workspaceID domain.WorkspaceID, hostIDs []resource.ID) ([]*resource.Host, []int, error) {
+func (s *operationBuilder) readTargetHosts(ctx context.Context, caller *targetCaller, workspaceID domain.WorkspaceID, hostIDs []resource.ID) ([]*resource.Host, []int, error) {
 	found := make([]*resource.Host, 0, len(hostIDs))
 	environmentIDs := make([]int, 0, len(hostIDs))
 	for _, id := range hostIDs {
@@ -151,7 +151,7 @@ func (s *operationBuilder) readTargetHosts(ctx context.Context, caller *domain.P
 		if err != nil {
 			return nil, nil, err
 		}
-		if caller != nil && !caller.SeesEnvironment(host.Metadata.EnvironmentID) {
+		if caller != nil && !caller.principal.SeesEnvironment(host.Metadata.EnvironmentID) {
 			return nil, nil, resource.ErrHostNotFound
 		}
 		environmentIDs = append(environmentIDs, host.Metadata.EnvironmentID)

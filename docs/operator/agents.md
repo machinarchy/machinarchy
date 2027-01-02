@@ -250,6 +250,39 @@ A known key that enrols again
 is audited as `agent.re_enrolled`, with the new and the previous host name, the
 version and the enrolment used.
 
+**Many machines with one token.** A [join token](../user/join.md) on an access
+entry for agents lets several agents in, each as a host of its own. Nobody adds
+the hosts first:
+
+```sh
+machinarchy hosts join-tokens create web --access agents --max 20 --tag tier=web > token
+```
+
+- The agent gets the secret (`maj_...`) in place of its one-time token, in the
+  file of `MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE`. Agents of today need no
+  change. The installer does not take such a token yet, and there is no start
+  script for agents yet.
+- The registration makes the host and binds the agent in one transaction.
+  Environment, tags and access entry come from the token, the name from the
+  machine; a name that is taken gets a short ending. Rules that select by name or
+  by facts [reach it too](../user/join.md#limits).
+- A token that is unknown, full, over or revoked, whose maker is no longer an
+  owner, or whose environment was protected since gives the agent the same
+  refusal (`enrollment_rejected`), and nothing is written. The log of the server
+  says which it was, and `hosts join-tokens` counts the refusals of a known token.
+- An agent that registers again with its key and the same token gets its own host,
+  also when the token is full. An agent whose host came in another way is refused:
+  a join token moves no host.
+- A token is for SSH or for agents from the moment it is made, also when its
+  access entry is changed later. An SSH token lets in no agent, and
+  `POST /api/v1/join` takes no agent token.
+- `--forget-after` counts the time since the agent last came in, and only while
+  another agent of the workspace comes in. An agent that is back before its host
+  is removed keeps it. A revoked agent (`hosts revoke-agent`) is not counted:
+  remove its host yourself.
+- The audit trail has `resource_host.joined` with the token and the agent, and
+  `agent.registered` with `enrollment: join_token`; never the secret.
+
 **Which version a host runs.** `machinarchy hosts`, `machinarchy hosts show NAME`
 and the page of the host name the version of its agent. When the server carries a
 newer agent release (the one it installs on SSH hosts), they add `0.15.0 is

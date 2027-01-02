@@ -88,7 +88,7 @@ type Client interface {
 	// as it came (ADR-066), so the file keeps every field the server sends.
 	ExportOperation(ctx context.Context, id string) (json.RawMessage, error)
 	// ApproveOperation and RejectOperation decide a run that waits for approval (ADR-066).
-	ApproveOperation(ctx context.Context, id string) (*Operation, error)
+	ApproveOperation(ctx context.Context, id string, roleMissingIn []string) (*Operation, error)
 	RejectOperation(ctx context.Context, id string) (*Operation, error)
 	ListOperations(context.Context, OperationQuery) (Page[OperationSummary], error)
 }

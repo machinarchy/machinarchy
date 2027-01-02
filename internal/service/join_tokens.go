@@ -38,7 +38,8 @@ type JoinTokenService struct {
 }
 
 // JoinTokenCreated is a new token. Token is its secret, shown only now;
-// Username and PublicKey are the login the start script makes on a server.
+// Username and PublicKey are the login the start script makes on a server, ""
+// for a token of an agent entry.
 type JoinTokenCreated struct {
 	resource.JoinToken
 	Token     string
@@ -89,10 +90,11 @@ func (s *JoinTokenService) CreateJoinToken(ctx context.Context, principal domain
 	if err != nil {
 		return nil, err
 	}
-	login, publicKey, err := s.joinLogin(ctx, principal, spec.AccessProfileID)
+	connector, login, publicKey, err := s.joinLogin(ctx, principal, spec.AccessProfileID)
 	if err != nil {
 		return nil, err
 	}
+	token.Connector = connector
 	if err := s.scope.guardEnvironments(ctx, principal.WorkspaceID, environmentID); err != nil {
 		return nil, err
 	}
@@ -191,12 +193,13 @@ func (s *JoinTokenService) eachScheduleRule(ctx context.Context, workspaceID dom
 	}
 }
 
-// joinLogin returns the user and public key a new server needs for the access
-// entry. Only an SSH entry whose public key the server knows can be joined:
-// the start script has to let that key in.
-func (s *JoinTokenService) joinLogin(ctx context.Context, principal domain.Principal, id resource.ID) (string, string, error) {
-	refuse := func(why string) (string, string, error) {
-		return "", "", fmt.Errorf("%w: %s", domain.ErrInvalidInput, why)
+// joinLogin returns the way in of the access entry and, for SSH, the user and
+// public key a new server needs. Of the SSH entries only one whose public key
+// the server knows can be joined: the start script has to let that key in. An
+// agent brings its own key.
+func (s *JoinTokenService) joinLogin(ctx context.Context, principal domain.Principal, id resource.ID) (resource.ConnectorKind, string, string, error) {
+	refuse := func(why string) (resource.ConnectorKind, string, string, error) {
+		return "", "", "", fmt.Errorf("%w: %s", domain.ErrInvalidInput, why)
 	}
 	const unknown = "there is no usable access entry with this ID"
 	if id.Validate() != nil {
@@ -207,34 +210,34 @@ func (s *JoinTokenService) joinLogin(ctx context.Context, principal domain.Princ
 		return refuse(unknown)
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	revision, err := s.profiles.GetAccessProfileRevision(ctx, principal.WorkspaceID, id, profile.CurrentRevision)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	spec := revision.Spec
 	switch {
-	case spec.Connector == resource.ConnectorAgent:
-		return refuse("joining through the agent is not built yet; choose an ssh access entry")
-	case spec.Authentication != resource.AuthenticationPrivateKey:
-		return refuse("the access entry needs a private key, not a password")
 	case !spec.Enabled:
 		return refuse("the access entry is disabled")
+	case spec.Connector == resource.ConnectorAgent:
+		return spec.Connector, "", "", nil
+	case spec.Authentication != resource.AuthenticationPrivateKey:
+		return refuse("the access entry needs a private key, not a password")
 	}
 	reader, ok := s.secretReader.(secretVersions)
 	if !ok {
-		return "", "", errors.New("join tokens need the secret store")
+		return "", "", "", errors.New("join tokens need the secret store")
 	}
 	versions, err := reader.Versions(ctx, principal, spec.Credential.ID)
 	if err != nil {
-		return "", "", secretFailure(err)
+		return "", "", "", secretFailure(err)
 	}
 	line, _, err := secrets.PublicKeyOf(versions, spec.Credential.Version)
 	if err != nil {
 		return refuse("Machinarchy does not know the public key of this access entry; use one with a key it generated: machinarchy access add NAME --how ssh-key --user USER --generate-key")
 	}
-	return spec.Username, line, nil
+	return spec.Connector, spec.Username, line, nil
 }
 
 // ListJoinTokens returns one page of the tokens, newest first.

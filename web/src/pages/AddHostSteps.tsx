@@ -9,6 +9,7 @@ import { useShell } from "../components/Frame";
 import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
+import { useUnsaved } from "../components/Unsaved";
 import { quote } from "../run/shared";
 import { hostState } from "../status";
 import { ConnectionTest, HostForm, useAddedHost, useKeys } from "./AddHost";
@@ -81,6 +82,8 @@ function SSHHost() {
   const { query } = keys;
   const { added, check, onAdded } = useAddedHost();
   const navigate = useNavigate();
+  const [changed, setChanged] = useState(false);
+  const unsaved = useUnsaved(changed);
   if (added) {
     return (
       <section className="card section" aria-label="Test the connection">
@@ -90,7 +93,12 @@ function SSHHost() {
   }
   if (query.isPending) return <Spinner size="sm" label="Loading your keys…" />;
   if (query.error && !query.data) return <Failure title="Couldn't load the keys" error={query.error} onRetry={() => void query.refetch()} />;
-  return <HostForm keys={keys} onAdded={onAdded} page />;
+  return (
+    <>
+      <HostForm keys={keys} onAdded={onAdded} onChanged={setChanged} page />
+      {unsaved.question}
+    </>
+  );
 }
 
 // Addresses that only the machine itself reaches, as the CLI judges them.
@@ -213,6 +221,9 @@ function AgentSteps() {
   // A host of before gets a new token with the CLI, which asks for its name.
   const taken = host !== undefined && host.metadata.id !== added?.metadata.id;
 
+  // Once the host is there, by this page or the CLI, nothing typed is left.
+  const unsaved = useUnsaved(clean !== "" && !added && !host);
+
   const add = async (event: FormEvent) => {
     event.preventDefault();
     if (!clean || bad || busy || taken) return;
@@ -232,63 +243,66 @@ function AgentSteps() {
   };
 
   return (
-    <ol className="card steps" aria-label="Steps">
-      <Step n={1} title="Name the machine">
-        <label>
-          Name
-          <input className="field mono" data-autofocus value={name} readOnly={added !== null} onChange={(e) => setName(e.target.value)} />
-          <span className="muted">{bad ? "A name has no spaces." : "How you'll find it."}</span>
-        </label>
-      </Step>
-      <Step n={2} title="Add it and get the install command" done={issued !== null || (!installer && host !== undefined)}>
-        {server && <AddressWarning data={server} />}
-        {!installer || taken ? (
-          <>
-            <p className="small muted">
-              {taken
-                ? "A host with this name is there already. This prints a new one-time token with the command to run on the machine."
-                : "This adds the host and prints a one-time token with the command to run on the machine."}
-            </p>
-            <CopyCommand command={taken ? `machinarchy hosts enroll ${quote(clean)}` : `machinarchy hosts add ${quote(clean && !bad ? clean : "NAME")} --agent`} />
-          </>
-        ) : issued ? (
-          <InstallLine name={clean} server={installer} issued={issued} />
-        ) : (
-          <form onSubmit={(event) => void add(event)}>
-            <p className="small muted">
-              This adds the host{environment ? ` to the ${environment.name} environment` : ""} and shows one command to run on the machine. It holds a token that
-              works once.
-            </p>
-            {problem && (
-              <p className="alert" role="alert">
-                {problem}
+    <>
+      <ol className="card steps" aria-label="Steps">
+        <Step n={1} title="Name the machine">
+          <label>
+            Name
+            <input className="field mono" data-autofocus value={name} readOnly={added !== null} onChange={(e) => setName(e.target.value)} />
+            <span className="muted">{bad ? "A name has no spaces." : "How you'll find it."}</span>
+          </label>
+        </Step>
+        <Step n={2} title="Add it and get the install command" done={issued !== null || (!installer && host !== undefined)}>
+          {server && <AddressWarning data={server} />}
+          {!installer || taken ? (
+            <>
+              <p className="small muted">
+                {taken
+                  ? "A host with this name is there already. This prints a new one-time token with the command to run on the machine."
+                  : "This adds the host and prints a one-time token with the command to run on the machine."}
               </p>
-            )}
-            <div className="chips">
-              <button type="submit" className="btn btn-primary" disabled={!clean || bad || busy}>
-                {added ? "Try again" : "Add the host"}
-              </button>
-            </div>
-            <InTerminal commands={[`machinarchy hosts add ${quote(clean && !bad ? clean : "NAME")} --agent${environment ? ` --env ${quote(environment.name)}` : ""}`]} />
-          </form>
-        )}
-      </Step>
-      <Step n={3} title="Run it on the machine and wait">
-        {host && state && !waiting ? (
-          <>
-            <p>
-              <Lamp state={state.lamp} label={state.label} />
+              <CopyCommand command={taken ? `machinarchy hosts enroll ${quote(clean)}` : `machinarchy hosts add ${quote(clean && !bad ? clean : "NAME")} --agent`} />
+            </>
+          ) : issued ? (
+            <InstallLine name={clean} server={installer} issued={issued} />
+          ) : (
+            <form onSubmit={(event) => void add(event)}>
+              <p className="small muted">
+                This adds the host{environment ? ` to the ${environment.name} environment` : ""} and shows one command to run on the machine. It holds a token that
+                works once.
+              </p>
+              {problem && (
+                <p className="alert" role="alert">
+                  {problem}
+                </p>
+              )}
+              <div className="chips">
+                <button type="submit" className="btn btn-primary" disabled={!clean || bad || busy}>
+                  {added ? "Try again" : "Add the host"}
+                </button>
+              </div>
+              <InTerminal commands={[`machinarchy hosts add ${quote(clean && !bad ? clean : "NAME")} --agent${environment ? ` --env ${quote(environment.name)}` : ""}`]} />
+            </form>
+          )}
+        </Step>
+        <Step n={3} title="Run it on the machine and wait">
+          {host && state && !waiting ? (
+            <>
+              <p>
+                <Lamp state={state.lamp} label={state.label} />
+              </p>
+              <Link className="btn" to={`/hosts/${host.metadata.id}`}>
+                Open the host
+              </Link>
+            </>
+          ) : (
+            <p className="small muted" aria-live="polite">
+              The host appears here once the agent reports in.
             </p>
-            <Link className="btn" to={`/hosts/${host.metadata.id}`}>
-              Open the host
-            </Link>
-          </>
-        ) : (
-          <p className="small muted" aria-live="polite">
-            The host appears here once the agent reports in.
-          </p>
-        )}
-      </Step>
-    </ol>
+          )}
+        </Step>
+      </ol>
+      {unsaved.question}
+    </>
   );
 }

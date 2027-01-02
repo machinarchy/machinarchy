@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, type GeneratedProfile, type Host, type HostCheck, type NewHost } from "../api";
 import { CheckSteps } from "../components/CheckSteps";
@@ -11,9 +11,10 @@ import { Icon } from "../components/Icon";
 import { InTerminal } from "../components/InTerminal";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
+import { useUnsaved } from "../components/Unsaved";
 import { quote } from "../run/shared";
 import { explain, type LampState } from "../status";
-import { KeyPicker, NewKey } from "./KeyPicker";
+import { KeyPicker, NewKey, noDraft } from "./KeyPicker";
 import { may, useMay } from "../may";
 
 // The server lets only an owner bind an access profile to a host, and a host
@@ -81,6 +82,7 @@ export function useKeys() {
   const [creating, setCreating] = useState(false);
   // Kept here so a refetch of the profiles cannot hide the new key before it is copied.
   const [made, setMade] = useState<GeneratedProfile | null>(null);
+  const [draft, setDraft] = useState(noDraft);
   const { refetch } = query;
   const refresh = useCallback(() => void refetch(), [refetch]);
   const done = useCallback(
@@ -88,6 +90,7 @@ export function useKeys() {
       void refetch().then(() => {
         if (id) setPicked(id);
         setMade(null);
+        setDraft(noDraft);
         setCreating(false);
       }),
     [refetch],
@@ -101,6 +104,8 @@ export function useKeys() {
     creating: creating || made !== null || query.data?.length === 0,
     newKey: (
       <NewKey
+        draft={draft}
+        onDraft={setDraft}
         made={made}
         known={profiles}
         onMade={setMade}
@@ -110,6 +115,8 @@ export function useKeys() {
       />
     ),
     startNew: () => setCreating(true),
+    /** A new key is described that the server does not have yet. */
+    typed: made === null && (draft.user.trim() !== "" || !!draft.name?.trim()),
     refresh,
   };
 }
@@ -120,11 +127,14 @@ export function HostForm({
   keys,
   onAdded,
   onCancel,
+  onChanged,
   page = false,
 }: {
   keys: ReturnType<typeof useKeys>;
   onAdded: (host: Host) => void;
   onCancel?: () => void;
+  /** Whether something is typed that would be lost (useUnsaved). */
+  onChanged: (changed: boolean) => void;
   /** On a page of its own the summary stands beside the fields; in the window there is no room for it. */
   page?: boolean;
 }) {
@@ -133,6 +143,13 @@ export function HostForm({
   const [address, setAddress] = useState("");
   const [labelsText, setLabels] = useState("");
   const create = useMutation({ mutationFn: (body: NewHost) => api.createHost(body), onSuccess: onAdded });
+
+  const changed = keys.typed || [name, address, labelsText].some((text) => text.trim() !== "");
+  useEffect(() => {
+    onChanged(changed);
+    // An added host leaves no form behind.
+    return () => onChanged(false);
+  }, [changed, onChanged]);
 
   const { profile } = keys;
   const labels = parseLabels(labelsText);
@@ -282,33 +299,38 @@ export function AddHost({ onClose }: { onClose: () => void }) {
   const keys = useKeys();
   const { added, check, onAdded } = useAddedHost();
   const { query } = keys;
+  const [changed, setChanged] = useState(false);
+  const unsaved = useUnsaved(changed, onClose);
 
   return (
-    <Dialog label="Add a host" className="modal" onClose={onClose}>
-      <header className="modal-head">
-        <div>
-          <h2 className="heading">{!added && keys.creating ? "New key" : "Add a host"}</h2>
-          <p className="small muted">
-            {!added && keys.creating
-              ? "Machinarchy signs in to the machine with it. The same key can serve many hosts."
-              : "Machinarchy connects over SSH. Nothing is installed and nothing changes on the machine."}
-          </p>
-        </div>
-        <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
-          <Icon name="close" />
-        </button>
-      </header>
+    <>
+      <Dialog label="Add a host" className="modal" onClose={unsaved.close}>
+        <header className="modal-head">
+          <div>
+            <h2 className="heading">{!added && keys.creating ? "New key" : "Add a host"}</h2>
+            <p className="small muted">
+              {!added && keys.creating
+                ? "Machinarchy signs in to the machine with it. The same key can serve many hosts."
+                : "Machinarchy connects over SSH. Nothing is installed and nothing changes on the machine."}
+            </p>
+          </div>
+          <button type="button" className="icon-button" aria-label="Close" onClick={unsaved.close}>
+            <Icon name="close" />
+          </button>
+        </header>
 
-      {added ? (
-        <ConnectionTest host={added} check={check} onClose={onClose} />
-      ) : query.isPending ? (
-        <Spinner size="sm" label="Loading your keys…" />
-      ) : query.error && !query.data ? (
-        <Failure title="Couldn't load the keys" error={query.error} onRetry={() => void query.refetch()} />
-      ) : (
-        <HostForm keys={keys} onAdded={onAdded} onCancel={onClose} />
-      )}
-    </Dialog>
+        {added ? (
+          <ConnectionTest host={added} check={check} onClose={onClose} />
+        ) : query.isPending ? (
+          <Spinner size="sm" label="Loading your keys…" />
+        ) : query.error && !query.data ? (
+          <Failure title="Couldn't load the keys" error={query.error} onRetry={() => void query.refetch()} />
+        ) : (
+          <HostForm keys={keys} onAdded={onAdded} onCancel={unsaved.close} onChanged={setChanged} />
+        )}
+      </Dialog>
+      {unsaved.question}
+    </>
   );
 }
 

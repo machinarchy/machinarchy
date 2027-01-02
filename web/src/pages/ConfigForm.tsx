@@ -5,6 +5,7 @@ import { api, type Configuration, type ConfigurationRevision } from "../api";
 import { Dialog } from "../components/Dialog";
 import { Icon } from "../components/Icon";
 import { InTerminal } from "../components/InTerminal";
+import { useUnsaved } from "../components/Unsaved";
 import { quote } from "../run/shared";
 import { useMay } from "../may";
 
@@ -32,6 +33,9 @@ export function ConfigForm({
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [document, setDocument] = useState(initialDocument);
+  // The document that was there at first: a refetch may bring another one.
+  const [before] = useState(initialDocument);
+  const unsaved = useUnsaved(name.trim() !== "" || document !== before, onClose);
   const save = useMutation<Configuration | ConfigurationRevision, Error>({
     mutationFn: () =>
       existing
@@ -42,6 +46,7 @@ export function ConfigForm({
       void queries.invalidateQueries({ queryKey: ["configuration-revisions"] });
       void queries.invalidateQueries({ queryKey: ["configuration-revision"] });
       const target = existing?.name ?? (result as Configuration).name;
+      unsaved.saved();
       onClose();
       void navigate(`/configurations/${encodeURIComponent(target)}`);
     },
@@ -62,63 +67,66 @@ export function ConfigForm({
   };
 
   return (
-    <Dialog label={title} className="modal" onClose={onClose}>
-      <header className="modal-head">
-        <div>
-          <h2 className="heading">{title}</h2>
-          <p className="small muted">
-            {existing
-              ? "A revision never changes. Assignments stay on the revision they use until you move them."
-              : "Stored as revision 1. No host is affected until it is assigned and a plan is applied."}
-          </p>
-        </div>
-        <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
-          <Icon name="close" />
-        </button>
-      </header>
-      <form className="modal-form" onSubmit={send}>
-        {!existing && (
+    <>
+      <Dialog label={title} className="modal" onClose={unsaved.close}>
+        <header className="modal-head">
+          <div>
+            <h2 className="heading">{title}</h2>
+            <p className="small muted">
+              {existing
+                ? "A revision never changes. Assignments stay on the revision they use until you move them."
+                : "Stored as revision 1. No host is affected until it is assigned and a plan is applied."}
+            </p>
+          </div>
+          <button type="button" className="icon-button" aria-label="Close" onClick={unsaved.close}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <form className="modal-form" onSubmit={send}>
+          {!existing && (
+            <label>
+              Name
+              <input className="field mono" data-autofocus value={name} onChange={(e) => setName(e.target.value)} aria-invalid={aboutName} />
+              {aboutName ? (
+                <span className="alert" role="alert">
+                  {message}
+                </span>
+              ) : (
+                <span className="muted">Letters, digits, _ . and -.</span>
+              )}
+            </label>
+          )}
           <label>
-            Name
-            <input className="field mono" data-autofocus value={name} onChange={(e) => setName(e.target.value)} aria-invalid={aboutName} />
-            {aboutName ? (
+            Document
+            <textarea
+              className="field mono"
+              rows={14}
+              spellCheck={false}
+              data-autofocus={existing ? true : undefined}
+              value={document}
+              onChange={(e) => setDocument(e.target.value)}
+              aria-invalid={message !== undefined && !aboutName}
+            />
+            {message !== undefined && !aboutName ? (
               <span className="alert" role="alert">
                 {message}
               </span>
             ) : (
-              <span className="muted">Letters, digits, _ . and -.</span>
+              <span className="muted">YAML or JSON. A secret is named, never typed here.</span>
             )}
           </label>
-        )}
-        <label>
-          Document
-          <textarea
-            className="field mono"
-            rows={14}
-            spellCheck={false}
-            data-autofocus={existing ? true : undefined}
-            value={document}
-            onChange={(e) => setDocument(e.target.value)}
-            aria-invalid={message !== undefined && !aboutName}
-          />
-          {message !== undefined && !aboutName ? (
-            <span className="alert" role="alert">
-              {message}
-            </span>
-          ) : (
-            <span className="muted">YAML or JSON. A secret is named, never typed here.</span>
-          )}
-        </label>
-        <InTerminal commands={[cli]} />
-        <div className="chips">
-          <button type="submit" className="btn btn-primary" disabled={!ready || save.isPending}>
-            {existing ? "Publish revision" : "Create configuration"}
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </Dialog>
+          <InTerminal commands={[cli]} />
+          <div className="chips">
+            <button type="submit" className="btn btn-primary" disabled={!ready || save.isPending}>
+              {existing ? "Publish revision" : "Create configuration"}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={unsaved.close}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Dialog>
+      {unsaved.question}
+    </>
   );
 }

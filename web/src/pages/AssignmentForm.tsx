@@ -5,6 +5,7 @@ import { api, type AssignmentBody, type ConfigAssignment, type PauseBody, type T
 import { Dialog } from "../components/Dialog";
 import { Icon } from "../components/Icon";
 import { InTerminal } from "../components/InTerminal";
+import { useUnsaved } from "../components/Unsaved";
 import { quote } from "../run/shared";
 import { useMay } from "../may";
 
@@ -21,6 +22,13 @@ const list = (text: string) =>
     .split(",")
     .map((t) => t.trim())
     .filter((t) => t !== "");
+
+/** Whether a form holds something else than it opened with. */
+function useChanged(fields: unknown[]): boolean {
+  const now = JSON.stringify(fields);
+  const [before] = useState(now);
+  return now !== before;
+}
 
 // The rule is what the boxes say, field by field; the server parses the
 // selector and checks the combination (ADR-110 §2).
@@ -65,6 +73,7 @@ export function AssignmentForm({ existing, onClose }: { existing?: ConfigAssignm
   const [groups, setGroups] = useState((existing?.targets.groups ?? []).join(", "));
   const [exclude, setExclude] = useState((existing?.targets.exclude ?? []).join(", "));
   const [all, setAll] = useState(existing?.targets.all ?? false);
+  const unsaved = useUnsaved(useChanged([name, configurationId, revision, mode, maxTargets, selector, names, groups, exclude, all]), onClose);
 
   const rule = ruleOf({ selector, names, groups, exclude, all });
   const ruleKey = JSON.stringify(rule);
@@ -96,6 +105,7 @@ export function AssignmentForm({ existing, onClose }: { existing?: ConfigAssignm
       void queries.invalidateQueries({ queryKey: ["assignments"] });
       void queries.invalidateQueries({ queryKey: ["assignment"] });
       void queries.invalidateQueries({ queryKey: ["assignment-drift"] });
+      unsaved.saved();
       onClose();
       void navigate(`/assignments/${encodeURIComponent(saved.name)}`);
     },
@@ -116,96 +126,99 @@ export function AssignmentForm({ existing, onClose }: { existing?: ConfigAssignm
   };
 
   return (
-    <Dialog label={title} className="modal" onClose={onClose}>
-      <Head
-        title={title}
-        note={existing ? "Replaces the whole definition. No host is changed until a plan is applied." : "Pins one revision to hosts. No host is changed until a plan is applied."}
-        onClose={onClose}
-      />
-      <form className="modal-form" onSubmit={send}>
-        {!existing && (
+    <>
+      <Dialog label={title} className="modal" onClose={unsaved.close}>
+        <Head
+          title={title}
+          note={existing ? "Replaces the whole definition. No host is changed until a plan is applied." : "Pins one revision to hosts. No host is changed until a plan is applied."}
+          onClose={unsaved.close}
+        />
+        <form className="modal-form" onSubmit={send}>
+          {!existing && (
+            <label>
+              Name
+              <input className="field mono" data-autofocus value={name} onChange={(e) => setName(e.target.value)} aria-invalid={aboutName} />
+              {aboutName ? <span className="alert" role="alert">{save.error?.message}</span> : <span className="muted">Letters, digits, _ . and -.</span>}
+            </label>
+          )}
           <label>
-            Name
-            <input className="field mono" data-autofocus value={name} onChange={(e) => setName(e.target.value)} aria-invalid={aboutName} />
-            {aboutName ? <span className="alert" role="alert">{save.error?.message}</span> : <span className="muted">Letters, digits, _ . and -.</span>}
+            Configuration
+            <select className="field" value={configurationId} onChange={(e) => setConfigurationId(e.target.value)}>
+              <option value="">Choose…</option>
+              {(configurations.data ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </label>
-        )}
-        <label>
-          Configuration
-          <select className="field" value={configurationId} onChange={(e) => setConfigurationId(e.target.value)}>
-            <option value="">Choose…</option>
-            {(configurations.data ?? []).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Revision
-          <input className="field mono" inputMode="numeric" placeholder={chosen ? `latest (${chosen.latestRevision})` : "latest"} value={revision} onChange={(e) => setRevision(e.target.value.replace(/\D/g, ""))} />
-          <span className="muted">The revision stays pinned: publishing a new one moves nothing.</span>
-        </label>
-        <label>
-          Mode
-          <select className="field" value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="detect">detect: report only</option>
-            <option value="enforce">enforce: apply drift on its own</option>
-          </select>
-        </label>
-        <label>
-          Tag selector
-          <input className="field mono" placeholder="tier=web" value={selector} onChange={(e) => setSelector(e.target.value)} />
-        </label>
-        <label>
-          Host names
-          <input className="field mono" placeholder="web-01, web-02" value={names} onChange={(e) => setNames(e.target.value)} />
-        </label>
-        <label>
-          Groups
-          <input className="field mono" placeholder="db" value={groups} onChange={(e) => setGroups(e.target.value)} />
-        </label>
-        <label>
-          Except
-          <input className="field mono" placeholder="web-03" value={exclude} onChange={(e) => setExclude(e.target.value)} />
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Every host
-        </label>
-        <label>
-          Most hosts it may match
-          <input className="field mono" inputMode="numeric" value={maxTargets} onChange={(e) => setMaxTargets(e.target.value.replace(/\D/g, ""))} />
-          <span className="muted">A larger match is refused, never cut short.</span>
-        </label>
-        <div className="chips">
-          <button type="button" className="btn" disabled={Object.keys(rule).length === 0 || preview.isPending} onClick={() => preview.mutate()}>
-            Preview hosts
-          </button>
-          {fresh && (
-            <span className="small" role="status">
-              Matches {previewed.hosts.length} {previewed.hosts.length === 1 ? "host" : "hosts"}
-              {previewed.hosts.length > 0 ? `: ${previewed.hosts.join(", ")}` : ""}
-              {previewed.unknown.length > 0 ? `. No such host: ${previewed.unknown.join(", ")}` : ""}
+          <label>
+            Revision
+            <input className="field mono" inputMode="numeric" placeholder={chosen ? `latest (${chosen.latestRevision})` : "latest"} value={revision} onChange={(e) => setRevision(e.target.value.replace(/\D/g, ""))} />
+            <span className="muted">The revision stays pinned: publishing a new one moves nothing.</span>
+          </label>
+          <label>
+            Mode
+            <select className="field" value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="detect">detect: report only</option>
+              <option value="enforce">enforce: apply drift on its own</option>
+            </select>
+          </label>
+          <label>
+            Tag selector
+            <input className="field mono" placeholder="tier=web" value={selector} onChange={(e) => setSelector(e.target.value)} />
+          </label>
+          <label>
+            Host names
+            <input className="field mono" placeholder="web-01, web-02" value={names} onChange={(e) => setNames(e.target.value)} />
+          </label>
+          <label>
+            Groups
+            <input className="field mono" placeholder="db" value={groups} onChange={(e) => setGroups(e.target.value)} />
+          </label>
+          <label>
+            Except
+            <input className="field mono" placeholder="web-03" value={exclude} onChange={(e) => setExclude(e.target.value)} />
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Every host
+          </label>
+          <label>
+            Most hosts it may match
+            <input className="field mono" inputMode="numeric" value={maxTargets} onChange={(e) => setMaxTargets(e.target.value.replace(/\D/g, ""))} />
+            <span className="muted">A larger match is refused, never cut short.</span>
+          </label>
+          <div className="chips">
+            <button type="button" className="btn" disabled={Object.keys(rule).length === 0 || preview.isPending} onClick={() => preview.mutate()}>
+              Preview hosts
+            </button>
+            {fresh && (
+              <span className="small" role="status">
+                Matches {previewed.hosts.length} {previewed.hosts.length === 1 ? "host" : "hosts"}
+                {previewed.hosts.length > 0 ? `: ${previewed.hosts.join(", ")}` : ""}
+                {previewed.unknown.length > 0 ? `. No such host: ${previewed.unknown.join(", ")}` : ""}
+              </span>
+            )}
+            {previewed && !fresh && <span className="small muted">The hosts changed: preview again.</span>}
+          </div>
+          {message !== undefined && !aboutName && (
+            <span className="alert" role="alert">
+              {message}
             </span>
           )}
-          {previewed && !fresh && <span className="small muted">The hosts changed: preview again.</span>}
-        </div>
-        {message !== undefined && !aboutName && (
-          <span className="alert" role="alert">
-            {message}
-          </span>
-        )}
-        <InTerminal commands={[cli]} />
-        <div className="chips">
-          <button type="submit" className="btn btn-primary" disabled={!filled || !fresh || save.isPending}>
-            {existing ? "Save assignment" : "Create assignment"}
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </Dialog>
+          <InTerminal commands={[cli]} />
+          <div className="chips">
+            <button type="submit" className="btn btn-primary" disabled={!filled || !fresh || save.isPending}>
+              {existing ? "Save assignment" : "Create assignment"}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={unsaved.close}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Dialog>
+      {unsaved.question}
+    </>
   );
 }
 
@@ -218,6 +231,7 @@ export function PauseForm({ assignment, hosts, onClose }: { assignment: string; 
   const [from, setFrom] = useState("");
   const [until, setUntil] = useState("");
   const [reason, setReason] = useState("");
+  const unsaved = useUnsaved(useChanged([kind, hostId, from, until, reason]), onClose);
   const iso = (local: string) => new Date(local).toISOString();
   const body = (): PauseBody => ({
     kind,
@@ -230,6 +244,7 @@ export function PauseForm({ assignment, hosts, onClose }: { assignment: string; 
     mutationFn: () => api.pauseAssignment(assignment, body()),
     onSuccess: () => {
       void queries.invalidateQueries({ queryKey: ["assignment-drift"] });
+      unsaved.saved();
       onClose();
     },
   });
@@ -238,65 +253,68 @@ export function PauseForm({ assignment, hosts, onClose }: { assignment: string; 
   const cli = `machinarchy assignments pause ${quote(assignment)}${kind === "window" ? " --from TIME" : host ? ` --host ${quote(host)}` : ""} --until TIME --reason TEXT`;
 
   return (
-    <Dialog label="Pause enforcement" className="modal" onClose={onClose}>
-      <Head title="Pause enforcement" note="Drift is still checked and reported; nothing is applied while the pause holds. Times are your local time." onClose={onClose} />
-      <form
-        className="modal-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ready && !save.isPending) save.mutate();
-        }}
-      >
-        <label>
-          Kind
-          <select className="field" data-autofocus value={kind} onChange={(e) => setKind(e.target.value as "suppression" | "window")}>
-            <option value="suppression">Suppression: starts now</option>
-            <option value="window">Maintenance window: whole assignment</option>
-          </select>
-        </label>
-        {kind === "suppression" && (
+    <>
+      <Dialog label="Pause enforcement" className="modal" onClose={unsaved.close}>
+        <Head title="Pause enforcement" note="Drift is still checked and reported; nothing is applied while the pause holds. Times are your local time." onClose={unsaved.close} />
+        <form
+          className="modal-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready && !save.isPending) save.mutate();
+          }}
+        >
           <label>
-            Host
-            <select className="field" value={hostId} onChange={(e) => setHostId(e.target.value)}>
-              <option value="">All hosts</option>
-              {hosts.map((h) => (
-                <option key={h.hostId} value={h.hostId}>
-                  {h.name}
-                </option>
-              ))}
+            Kind
+            <select className="field" data-autofocus value={kind} onChange={(e) => setKind(e.target.value as "suppression" | "window")}>
+              <option value="suppression">Suppression: starts now</option>
+              <option value="window">Maintenance window: whole assignment</option>
             </select>
           </label>
-        )}
-        {kind === "window" && (
+          {kind === "suppression" && (
+            <label>
+              Host
+              <select className="field" value={hostId} onChange={(e) => setHostId(e.target.value)}>
+                <option value="">All hosts</option>
+                {hosts.map((h) => (
+                  <option key={h.hostId} value={h.hostId}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {kind === "window" && (
+            <label>
+              From
+              <input className="field" type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+          )}
           <label>
-            From
-            <input className="field" type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
+            Until
+            <input className="field" type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
           </label>
-        )}
-        <label>
-          Until
-          <input className="field" type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
-        </label>
-        <label>
-          Why
-          <input className="field" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <span className="muted">Kept in the audit log.</span>
-        </label>
-        {save.error && (
-          <span className="alert" role="alert">
-            {save.error.message}
-          </span>
-        )}
-        <InTerminal commands={[cli]} />
-        <div className="chips">
-          <button type="submit" className="btn btn-primary" disabled={!ready || save.isPending}>
-            Pause
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </Dialog>
+          <label>
+            Why
+            <input className="field" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <span className="muted">Kept in the audit log.</span>
+          </label>
+          {save.error && (
+            <span className="alert" role="alert">
+              {save.error.message}
+            </span>
+          )}
+          <InTerminal commands={[cli]} />
+          <div className="chips">
+            <button type="submit" className="btn btn-primary" disabled={!ready || save.isPending}>
+              Pause
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={unsaved.close}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Dialog>
+      {unsaved.question}
+    </>
   );
 }

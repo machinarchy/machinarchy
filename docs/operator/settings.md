@@ -53,6 +53,7 @@ both as a value and as a file, the server does not start.
 | `MACHINARCHY_SESSION_PREVIOUS_KEYS` / `_FILE` | Secret. Earlier signing keys (comma-separated; in a file also one per line) still accepted to verify existing sessions during a key rotation. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
+| `MACHINARCHY_RUN_REQUESTS_ENABLED` | `true` lets signed-in people who may only look ask for a command; an owner decides whether it starts. Default `false`. Set it for every process that serves the API. See [asking without the right to run](execution.md#asking-without-the-right-to-run). |
 | `MACHINARCHY_HOST_PROBE_SLOTS` | Host checks one Control Manager runs at once, default `16` (1–128). See [dispatcher classes](observability.md#dispatcher-classes). |
 | `MACHINARCHY_EXECUTOR_DIR` | Absolute directory of the pinned executor builds; set by the server image. Empty: command runs and facts on SSH hosts fail with `executor_unavailable`. See [executor upload](execution.md#executor-upload). |
 | `MACHINARCHY_SSH_*` | Egress policy: private ranges, loopback and all ports are denied unless allowed. |

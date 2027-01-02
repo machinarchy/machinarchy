@@ -25,6 +25,9 @@ type JoinToken struct {
 	ID          string
 	WorkspaceID domain.WorkspaceID
 	JoinTokenSpec
+	// Connector is the way in, that of the access entry when the token was
+	// made: an SSH token lets in no agent, and an agent token nothing else.
+	Connector ConnectorKind
 	CreatedBy int
 	// ProtectionConfirmed: the environment was protected when the token was
 	// made, and the maker confirmed it.
@@ -212,6 +215,18 @@ type HostAtAddress struct {
 	HostKeys []string
 }
 
+// JoinArrival is how a host came in with a join token.
+type JoinArrival struct {
+	// HostKeys are the fingerprints a server sent over SSH's way in.
+	HostKeys []string
+	// AgentID is the agent that joined, "" for a server reached over SSH.
+	AgentID string
+	// Address is where the request came from, "" when unknown.
+	Address string
+	// Replaced is the host whose place it took, if any.
+	Replaced ID
+}
+
 // JoinTokenStore persists join tokens.
 type JoinTokenStore interface {
 	// CreateJoinToken stores a new token; ErrAlreadyExists when a usable one
@@ -239,8 +254,10 @@ type JoinTokenStore interface {
 	// ForgetJoinSilence records that the host answered.
 	ForgetJoinSilence(ctx context.Context, hostID ID) error
 	// AddJoinHost records that host came in with the token, and audits it.
-	// replaced is the host whose place it took, if any.
-	AddJoinHost(ctx context.Context, token JoinToken, host Host, hostKeys []string, address netip.Addr, replaced ID) error
+	AddJoinHost(ctx context.Context, token JoinToken, host Host, arrival JoinArrival) error
+	// TokenOfHost returns the ID of the join token the host came in with, ""
+	// for any other host.
+	TokenOfHost(ctx context.Context, workspaceID domain.WorkspaceID, hostID ID) (string, error)
 	// RecordJoinRefusal counts a join the token refused.
 	RecordJoinRefusal(ctx context.Context, id string, now time.Time) error
 }
@@ -256,6 +273,8 @@ type JoinedHost struct {
 	Unanswered time.Duration
 	// CheckedAt is when the watch last looked; nil before the first look.
 	CheckedAt *time.Time
+	// AgentSeenAt is when the host's agent last came in; nil without an agent.
+	AgentSeenAt *time.Time
 }
 
 // JoinForgetStore keeps the watch over the hosts that may be forgotten.
@@ -265,6 +284,10 @@ type JoinForgetStore interface {
 	// RecordJoinHostCheck stores what a look found. It does nothing when
 	// somebody else looked since host was read.
 	RecordJoinHostCheck(ctx context.Context, host JoinedHost, unanswered time.Duration, now time.Time) error
+	// AgentCameBack reports whether the host's agent has a live lease at now, or
+	// came in after host was read. Inside a transaction it keeps the host and
+	// the agent as they are until the end.
+	AgentCameBack(ctx context.Context, host JoinedHost, now time.Time) (bool, error)
 	// RecordForgottenHost audits why the host went.
 	RecordForgottenHost(ctx context.Context, host JoinedHost, name string) error
 }

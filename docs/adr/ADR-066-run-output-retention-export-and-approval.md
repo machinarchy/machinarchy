@@ -9,7 +9,9 @@
 **Amended by:** [ADR-122](ADR-122-accounts-one-person-set-up-count-as-one.md) (2026-12-25): §3: a different account is not enough while one of the two is new
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
 **Amended by:** [ADR-123](ADR-123-second-factor-and-fresh-codes-for-owners.md) (2026-12-25, built 2026-12-26): §3: the only owner may confirm a held change with a fresh code
-**Amended by:** [ADR-139](ADR-139-a-reader-asks-an-owner-starts.md) (2026-12-31, not built yet): §3, who can ask for a run that waits, and that the approval checks the right of its author again
+**Amended by:** [ADR-139](ADR-139-a-reader-asks-an-owner-starts.md) (2026-12-31, built 2027-01-01): §3, who can ask for a run that waits, and that the approval checks the right of its author again
+**Amended by:** [ADR-140](ADR-140-one-webhook-tells-the-team.md) (2027-01-01, not built yet): §3, what waits for approval is also told by a message
+**Amended by:** [ADR-141](ADR-141-a-run-tries-one-host-first-and-stops-after-failures.md) (2027-01-01, not built yet): §3: one approval covers a first host and the hosts that a person starts up to 24 hours later
 **Amended:** 2026-12-30 (owner): §3: the program list also looks behind wrappers such as `sudo`; see the amendment at the end
 
 ## Context

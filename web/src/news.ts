@@ -4,10 +4,10 @@
 // were written. Without a new id nobody sees anything (CONTRIBUTING.md). Text
 // between two ` is a command.
 export const NEWS = {
-  id: "2027-01-02",
+  id: "2027-01-03",
   lines: [
-    "The Run window offers your last commands, shows how a run ended, and retries where it failed.",
-    "Hosts and Runs can be sorted: click the head of a column. On a phone there is a Sort field above the list.",
-    "Press ? to see the keys that work. The first Tab on a page offers a jump over the menu.",
+    "If your server allows it, people who may only look can ask for a command. Nothing starts without an owner's yes.",
+    "Removing a member cancels what of theirs still waits for a yes.",
+    "Forms ask before something you typed is lost. Without a connection, a red line says how old is what you see.",
   ],
 };

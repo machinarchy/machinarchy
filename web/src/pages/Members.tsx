@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { api, ApiError, type Member, type MemberLink } from "../api";
+import { api, ApiError, type Me, type Member, type MemberLink } from "../api";
 import { Ago } from "../components/Ago";
 import { CopyButton } from "../components/CopyButton";
 import { Dialog } from "../components/Dialog";
@@ -24,6 +24,9 @@ const roles = [
   { value: "operator", name: "Operator", may: "Also runs commands and applies plans." },
   { value: "owner", name: "Owner", may: "Also invites people, manages keys and rules, and says yes to changes." },
 ];
+// Where the server lets readers ask (ADR-139), they still start nothing alone.
+const READER_ASKS = "Looks at hosts and runs. Can ask an owner to run a command, and starts nothing alone.";
+const rolesFor = (me: Me) => roles.map((r) => (r.value === "reader" && me.runRequests ? { ...r, may: READER_ASKS } : r));
 const roleName = (role: string) => roles.find((r) => r.value === role)?.name ?? role;
 
 const time = (at: string) => new Date(at).toLocaleString(undefined, { weekday: "long", hour: "2-digit", minute: "2-digit" });
@@ -206,6 +209,7 @@ function Invite({ onInvited }: { onInvited: (link: MemberLink) => void }) {
   const id = useId();
   const [name, setName] = useState("");
   const [role, setRole] = useState("operator");
+  const { me } = useShell();
   const invite = useMutation({
     mutationFn: () => api.addMember(name.trim(), role),
     onSuccess: (made) => {
@@ -239,7 +243,7 @@ function Invite({ onInvited }: { onInvited: (link: MemberLink) => void }) {
         They sign in with it. No spaces and no @.
       </p>
       <div className="invite-roles" role="radiogroup" aria-label="Role">
-        {roles.map((r) => (
+        {rolesFor(me).map((r) => (
           <label key={r.value} className={role === r.value ? "choice on" : "choice"}>
             <input type="radio" name={`${id}-role`} value={r.value} checked={role === r.value} disabled={r.value === "owner"} onChange={() => setRole(r.value)} />
             <span>
@@ -305,7 +309,7 @@ function ChangeRole({ member, role, self, early, onChanged, onClose }: { member:
       onClose();
     },
   );
-  const to = roles.find((r) => r.value === role)!;
+  const to = rolesFor(useShell().me).find((r) => r.value === role)!;
   const title = self ? `Change your own role to ${role}?` : `Make ${name} ${role === "reader" ? "a reader" : `an ${role}`}?`;
   if (set.needsFactor) return <FactorNeeded what="Making somebody an owner" onClose={onClose} />;
   return (

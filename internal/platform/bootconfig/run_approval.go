@@ -18,8 +18,8 @@ const (
 )
 
 // loadRunApproval reads MACHINARCHY_RUN_APPROVAL_MIN_TARGETS, _PROGRAMS and
-// _TTL. With neither rule set no run needs approval, as before the setting
-// existed.
+// _TTL, and MACHINARCHY_RUN_REQUESTS_ENABLED. With neither rule set no run needs
+// approval, as before the setting existed; requests are off unless turned on.
 func loadRunApproval(get getter) (domain.RunApprovalPolicy, error) {
 	policy := domain.RunApprovalPolicy{TTL: DefaultRunApprovalTTL}
 	var wrong Mistakes
@@ -45,6 +45,10 @@ func loadRunApproval(get getter) (domain.RunApprovalPolicy, error) {
 			wrong.add(fmt.Errorf("MACHINARCHY_RUN_APPROVAL_TTL must be a duration from %s to %s, %s", shortDuration(minRunApprovalTTL), shortDuration(maxRunApprovalTTL), writtenLike))
 		}
 		policy.TTL = ttl
+	}
+	var err error
+	if policy.Requests, err = boolSetting(get, "MACHINARCHY_RUN_REQUESTS_ENABLED", false); err != nil {
+		wrong.add(err)
 	}
 	if len(wrong) > 0 {
 		return domain.RunApprovalPolicy{}, wrong

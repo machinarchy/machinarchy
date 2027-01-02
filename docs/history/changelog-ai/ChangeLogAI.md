@@ -2,6 +2,205 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-02 — Seven branches combined and tested together
+
+- Agents join with a join token (158.5a, migration 69), a reader asks for a run (125.7, migration 70), the warning before typed text is lost and the line without a connection (137.3 in part, 137.4), and the decisions ADR-127, 138 and 140 to 143. The entries below describe each.
+- Resolved by hand: the upgrade notes, the ADR index, `newestMigration` (70) and the three lines under **What's new**. ADR-066, 111, 112 and 131 now say that ADR-139 is built.
+- Still open: the guard for unsaved text in the Run window (137.3).
+
+Checks on the combined code: all Go packages with the race detector on SQLite; `internal/store`, `internal/bootstrap`, `internal/service`, `internal/jobs` and `internal/agentgateway` on PostgreSQL 16; the short HA test with agent 0.16.0; type check, build and 699 web tests (three failed in a first run on a busy machine and passed in the second); lint, `make fmt-check`, `make api-docs`, `make api-compat` against 0.67.0. Not run: the long HA scenarios, `make security`, the end-to-end test, a real agent that joins with a token.
+
+## 2027-01-02 — Only a tag keeps a joined server out of a rule by name
+
+- **Fixed (docs):** the advice of the entry below, to name an environment or a tag beside a name, was too weak. A token for web servers in `prod` still reaches `environment=prod,name=db-*`, and the CLI adds only the environment by itself. The docs now say to select by a tag.
+- They also name two limits: an import file that lists the name of a joined server gives it the tags of the file, and limiting selection by name is planned (phase 168), not built.
+- Affected: `docs/user/join.md`, `docs/operator/threat-model.md`, ADR-129 §3 and its open question.
+
+Checks: read in the code (`internal/cli/target/target.go`, `internal/service/managed_import_hosts.go`), not tried. Docs tests pass. Not run: everything else, no code changed.
+
+## 2027-01-02 — Fixes after the security review of 158.5a
+
+- **Fixed:** `--forget-after` removed an agent that was alive, and its key never got in again: one that came in between the passes but was away at each, and one that came back while a pass was busy. Silence now starts when the agent was last seen, and its last sight and lease are read again, locked, in the transaction that removes the host.
+- **Fixed:** hosts whose check says nothing (`AgentNotEnrolled`) no longer count when the job asks whether most watched hosts are silent. Three of them beside three silent SSH hosts let it remove these during a network fault.
+- **Fixed:** on PostgreSQL an agent whose request arrived twice at once on the last free place of a token got a final refusal, although it had a host. The registration now runs once more in a new transaction before it refuses, and the refusal is not counted.
+- **Fixed (docs):** the threat model and ADR-129 said that only tags decide what a joined server receives. Rules that select by name or by `facts.` reach it too, over SSH and with an agent, and a machine chooses both. Such a rule should also name an environment or a tag. Whether to restrict this is an open question for the owner. The known limit of a change in the same instant now names the access entry.
+- Affected: `internal/jobs/joinforget`, `internal/store/agents/join_tokens.go`, `internal/service/join_agent.go`, `internal/domain/resource/join.go`, `docs/operator/threat-model.md`, `docs/operator/agents.md`, `docs/user/join.md`, ADR-129.
+
+Checks: each new test failed first, on SQLite and PostgreSQL 16 (the repeated request only on PostgreSQL). Lint and `make fmt` pass. With the race detector the tests of the touched packages pass on SQLite, and the forget and agent join tests on PostgreSQL; there all tests of store, bootstrap, service and jobs pass without it. Not run: the whole suite, a real agent process, e2e, HA.
+
+## 2027-01-02 — Three corrections in the docs of 125.7
+
+- Revoking an API token does not end its waiting runs: an owner can still start them, so reject them after a token leaked. The next approval of a rollout or workflow run that has begun is accepted after its author was removed, and it then pauses. Migration 69 can come after 70.
+- Affected: `docs/operator/execution.md`, the entry of 125.7 below, the status line of ADR-139.
+
+Checks: the tests of `docs`. That a missing version below the newest is applied was tried on PostgreSQL 16 with a temporary test, with 68 in the place of 69.
+
+## 2027-01-02 — The approval says how often a command can run (125.7)
+
+- Under the command of a run with retries, the web UI now says that a host that fails is tried again and how many times the command can run on each host. Only the CLI said it before.
+- Affected: `web/src/run/Approval.tsx`, `web/src/api.ts`.
+
+Checks: all web tests, type check and build pass; two tests are new. Seen on a real server: Approvals in the dark theme at 1280 px, the page of the run in the light theme at 390 px.
+
+## 2027-01-02 — A waiting config plan needs the author's missing role named too (125.7)
+
+- With `config.observe` in the approval program list, an owner could approve a waiting plan without naming where its author had lost the role. The exception of ADR-139 §6 now covers `config.apply` alone, which has a stricter check of its own.
+- Affected: `internal/service/run_requests.go`.
+
+Checks: `TestALostRoleHoldsAWaitingPlan` failed before the change and passes now, on SQLite and PostgreSQL. With the race detector on SQLite: `internal/service`, `internal/bootstrap` with the authorization matrix, `internal/domain`, `internal`, `docs`. Lint: 0 issues. Not run: the other Go packages, the rest of the suites on PostgreSQL.
+
+## 2027-01-01 — Agents join with a join token (server half, roadmap 158.5a)
+
+- **Added:** a join token may name an access entry for agents. An agent that registers with it becomes a host with the environment, tags and entry of the token; host, agent, binding and audit events come in one transaction, and the limit holds for agents that join at once. Agents of today need no change.
+- Every refusal (full, over, revoked, maker no longer an owner, environment protected since, a token for SSH) is the answer for a wrong token. The same key with the same token gets its own host again. A token moves no host that came in another way.
+- **Migration 69:** a token keeps whether it is for SSH or for agents (`connectorKind` in the API), so a later edit of its access entry does not turn it over. Tokens made before are for SSH.
+- `--forget-after` also counts agents without a live lease, and asks for a witness that is reached the same way: another agent for an agent, an SSH host for an SSH host.
+- `hosts join-tokens create` with an entry for agents prints only the token. **Not built yet:** the start script for agents and the installer that takes a join token (158.5b, 158.5).
+- Affected: `internal/service/join_agent.go`, `internal/store/agents`, `internal/agentgateway`, `internal/jobs/joinforget`, `internal/cli/commands/hosts/jointokens.go`, docs and API docs.
+
+Checks: each new test failed first. The full suite with the race detector passes on SQLite; its one failure, the size of `agents.go`, is fixed by moving the enrolment code to its own file, after which the tests of `internal`, `internal/store`, `internal/agentgateway` and the join tests were run again. The store tests and, with the race detector, the join tests pass on PostgreSQL 16. Lint, `make api-docs` and `make api-compat` (against 0.67.0) pass. Not run: a real agent process, e2e with agent and root executor, HA. The security review in a fresh session is open.
+
+## 2027-01-01 — The docs name the release of each change
+
+- **Fixed (docs):** 41 rows of the upgrade notes still said "next after" an older release, back to 0.48.0. Each now names the release that brought the change, found from Git tags; one note was written later than its change (migration 56, released in 0.56.0). Two rows moved, because the list goes from new to old. No other text in them changed.
+- "What comes next" says that the pages for rights and files are in 0.66.0 and the agent with one paste in 0.67.0. The design notes name 125.7 for what a reader will see, because ADR-139 is accepted.
+- Affected: `docs/operator/upgrade-notes.md`, `docs/product/next.md`, `docs/design/README.md`.
+
+Checks: docs tests and `make fmt-check` pass; a comparison shows that the rows differ only in the release and the order. Not run: everything else, no code changed.
+
+## 2027-01-01 — Docs for asking without the right to run (125.7)
+
+- How it works, who sees what and the new checks at an approval: `docs/operator/execution.md`, the setting in `settings.md` and `.env.example`, what it opens up in `threat-model.md`, three upgrade notes. The user guide, the CLI pages, the CLI specification and the design parity page follow. ADR-139 is marked as implemented.
+
+Checks: the tests of `docs` (links, ADR index) pass.
+
+## 2027-01-01 — The web UI asks for a run, and an owner reads why (125.7)
+
+- Run window: where somebody may only look, the button reads **Ask for approval** and the foot says that they see whether it worked, not what it printed. Templates are not offered to who can only ask. Without the setting nothing changes.
+- The page of a run: the author sees the command, can cancel it and can **Ask again where it failed**.
+- Approvals and the page of a run: that the author may only look, and where, is the first line. **Approve run** sends these environments; after a 409 the new reason is shown. Requests of one person stand together, decided one by one.
+- Members says what a reader can do here. New lines under **What's new**.
+
+Checks: all 676 web tests, type check and build pass; 13 of the tests are new. Tried on a real server with SQLite in a browser, as reader and as owner: asking, approving, a role given and taken while the page was open, both refusals without the right list, removing the author, asking again. Run window, run page and Approvals in both themes at 1280 and 390 px; Members only light at 1280 px. The hosts there did not answer over SSH, so a run that succeeds was not seen.
+
+## 2027-01-01 — The CLI asks for a run and shows whose role is missing (125.7)
+
+- `run --ask-approval` asks where one may only look. `run ID --retry-failed` takes `--ask-approval` and `--reason`.
+- `run ID` and `--approve` say first that whoever asked may not run commands, and in which environments, also with `-q`. The approval sends back what was shown; if that changed, nothing starts. A command with unseen characters is pointed out.
+- `server init` and `server settings` know `MACHINARCHY_RUN_REQUESTS_ENABLED`; the advanced questions ask for it.
+
+Checks: see the entry "Somebody who may only look can ask for a run" of this day. The CLI was not tried by hand against a server.
+
+## 2027-01-01 — Removing a member cancels what of theirs waits (125.7, ADR-139 §6)
+
+- A waiting run survived the removal of its author, and an owner could still start it. Removing a member now cancels their runs, rollouts and workflow runs that wait for a decision and of which nothing has run, in the same transaction, each with an audit event and the reason `member_removed`. This holds with the setting off too. What has begun goes on by its own rules.
+- Affected: `internal/store/accounts`, `internal/store/resources`.
+
+Checks: see the entry "Somebody who may only look can ask for a run" of this day. `TestRemovingAMemberEndsWhatWaits` and `TestRolloutsAndWorkflowRunsOfARemovedMember` are new.
+
+## 2027-01-01 — An open stream of runs or hosts follows a change of rights (125.7)
+
+- A stream kept the rights its caller had when it was opened, for up to 20 seconds. Each step now resolves the session or API token again with its role in every environment. Lost rights end the output at the next step, and an ended session or a revoked token ends the stream.
+- Affected: `internal/transport/http/middleware/auth.go`, `internal/transport/http/v1/managedresource/events.go`.
+
+Checks: see the entry "Somebody who may only look can ask for a run" of this day. `TestAnOpenStreamLosesItsRights` is new.
+
+## 2027-01-01 — Somebody who may only look can ask for a run (125.7, ADR-139)
+
+- New permission `runs:request` and setting `MACHINARCHY_RUN_REQUESTS_ENABLED`, off by default. With it, a signed-in person without the right to run on a host can send a command with `askApproval`, and the whole run waits for an owner. Not with an API token, a template, a capability, an apply, a schedule or a workflow. Without `askApproval` the 403 names the way to ask.
+- At most 1,000 bytes and no unseen characters; 5 wait at once and 20 in 24 hours, then 409 `run_request_limit`. The author sees their command and whether it worked, never the output, and can cancel.
+- With and without the setting: whether the author of a waiting run may run is worked out again on each read (reason `role` with the environments) and at the approval. An approval names these environments in `roleMissingIn`, else 409 `author_role_missing`. An author who is no longer a member ends the run. A revoked token does not: the reason `role` names every environment of the run, and an owner can still start it. A task for owners only needs an author who still is one.
+- Migration 70 adds `operations.requested`. Number 69 is taken by 158.5a and can come later: each version that is not recorded is applied, also below the newest. The upgrade test now starts from 0.67.0. Approve and reject moved to `approval.go`, the approval part of a run to `operation_approval.go`.
+- Known limits: no message to the owner (phase 109), no templates. The security review in a fresh session is open.
+
+Checks: `make fmt`, lint (0 issues), all Go packages with the race detector on SQLite, among them the authorization matrix with the setting on and off; `internal/store` on PostgreSQL 16, and the tests of requests, approvals, removal and rights of `internal/service` and `internal/bootstrap` there; `make api-docs`, and `make api-compat` against 0.67.0. `make test-postgres` itself stopped at Go's limit of 10 minutes on a busy machine; its tests passed in parts with a longer limit. Not run: the end-to-end, HA and load tests against real hosts, the rest of those two packages on PostgreSQL.
+
+## 2027-01-01 — A form asks before something typed is lost (137.3)
+
+- The forms for a host (the window and the page, over SSH and with an agent), a configuration, an assignment and a pause ask **Leave without saving?** at Esc, Close, Cancel, a click beside the form, a link and Back. A reload or a closed tab is asked about by the browser. An unchanged form, one that was put back as it was, and one that was saved do not ask.
+- `useUnsaved` (`web/src/components/Unsaved.tsx`) does it for any form. The router can block only routes declared as data, so it stands in the way of the router's `push`, `replace` and `go`, and hears Back before the router. That listener is set when the file is loaded: a real browser calls the listeners of the window in the order they came, `capture` or not, which jsdom does not show.
+- What is typed is written nowhere. In "New key" the button **Back** keeps the user and the name of the key while the form is open.
+- Known limits: the Run window does not ask yet; a session that ends by itself leads to the sign-in page without a question.
+- Affected: `web/src/components/Unsaved.tsx`, `web/src/pages/ConfigForm.tsx`, `AssignmentForm.tsx`, `AddHost.tsx`, `AddHostSteps.tsx`, `KeyPicker.tsx`, `web/src/news.ts`, `docs/user/web-ui.md`.
+
+Checks: twelve failing tests first (`unsaved.test.tsx`); then all 684 web tests, type check, build of the UI and the demo, docs tests and lint. A run of the web tests beside lint and two builds had six timeouts of one second; alone everything passed. In a browser with a local server on SQLite: a new configuration in dark and a host with an agent in light, both at 1280 and 390 px, with Esc, Back or a link, and the server stopped and started with a name typed, which stayed. Not seen in a browser: the forms for an assignment and a pause, the question of the browser at a reload. Not run: the end-to-end tests, Firefox, Safari, a real phone.
+
+## 2027-01-01 — Without a connection every page says so (137.4)
+
+- A line under the top bar says that there is no connection, or that the server cannot read its data, and from when the page is. Until now only a run said it, and every other page looked live; without a network the foot of the menu even went on saying "Server ok".
+- The line goes away by itself, but only after everything shown was read again, so old data never stands there without it.
+- The foot of the menu, **Settings › Server** and the line share one check (`useServerStatus`): every 30 seconds, every 5 while the server is gone, and at once when the event stream breaks or the browser goes offline. No answer in 10 seconds counts as none. A server that is not ready but still gives its data, for example when only its agent gateway is down, shows no line.
+- When only the event stream fails, for example behind a proxy, the hosts are read with every check instead.
+- Reads no longer wait for what the browser thinks of the network (`networkMode: "always"`). `useRunEvents` is unchanged.
+- Affected: `web/src/live.ts`, `web/src/components/ServerStatus.tsx`, `Frame.tsx`, `web/src/pages/Settings.tsx`, `web/src/api.ts`, `start.tsx`, `styles.css`, `news.ts`, `docs/user/web-ui.md`.
+
+Checks: seven failing tests first (`connection.test.tsx`); then all 670 web tests, type check, build, docs tests and lint. In a browser with a local server on SQLite that was stopped and started again: the line came, and went without a reload, in both themes at 1280 and 390 px. Not run: the end-to-end tests, a real phone, a real proxy, a network that swallows everything (by test only).
+
+## 2027-01-01 — ADR-127 and ADR-138 are accepted (134.6 in part, 107.6)
+
+- The owner accepted both as proposed: one switch that stops new runs, and `machinarchy doctor`. For `doctor`, only owners may ask, and "execution off" is a warning. Nothing of either is built; that is 134.9 and 107.7.
+- The CLI specification has decision D19, which reverses decision 11 for `doctor`. The product vision calls the connection test of a new host `hosts check`, its real name.
+- Affected: `docs/adr/`, `docs/reference/cli-spec/01-summary.md`, `docs/product/`, `docs/design/README.md`, `docs/developer/design-parity.md`.
+
+Checks: docs tests and the tests of the documented commands pass. Not run: everything else; only documents changed.
+
+## 2027-01-01 — ADR-140 accepted: one webhook tells the team
+
+- The owner accepted the ADR as proposed the same day: turning it on needs a fresh code, the channel sees names and counts, rollouts and workflow runs are included, and a broken schedule is told once and again after 24 hours. Nothing is built yet.
+- Affected: `docs/adr/ADR-140-one-webhook-tells-the-team.md`, the index, and the "Amended by" lines of ADR-066, ADR-073 and ADR-123.
+
+Checks: the docs tests pass. No code changed, so nothing else was run.
+
+## 2027-01-01 — ADR-140 proposed: one webhook tells the team
+
+- A draft for the owner to decide; nothing is built. A run that waits for approval expires when nobody looks, and nobody hears of a schedule that stopped. One address for the workspace gets a short message, with no arguments, output or typed reason.
+- It differs from the first idea in one place: chat tools get `text` alone, because Google Chat is reported to refuse fields it does not know.
+- Affected: `docs/adr/ADR-140-one-webhook-tells-the-team.md`, the index, and the "Amended by" lines of ADR-066, ADR-073 and ADR-123.
+
+Checks: the docs tests pass. No code changed, so nothing else was run. The chat tools were read in their documentation, not tried.
+
+## 2027-01-01 — Accepted: try one host first, and stop after N failed hosts
+
+- The owner accepted ADR-141 as proposed and answered its five questions: an exact limit, one approval for both parts, the run ends when the first host fails, random hosts are the whole run, and schedules take no limit in the first version. Nothing is built yet.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests pass. No product code changed, so no other tests were run.
+
+## 2027-01-01 — A decision proposed: try one host first, and stop after N failed hosts
+
+- ADR-141 is a proposal for the owner; nothing is built. A plain run gets two optional settings: a first host, after which it waits up to 24 hours for a person, and a limit on failed hosts that holds exactly.
+- It stays one run with one approval, so a first host is no way round "more than N hosts". Hosts that were never reached are called "not started", and a retry takes them.
+- ADR-066 names the amendment as proposed.
+- Affected: `docs/adr/`.
+
+Checks: the docs tests pass. No product code changed, so no other tests were run.
+
+## 2027-01-01 — ADR-142 and ADR-143 accepted
+
+- The owner accepted both and answered the nine open questions, each as recommended. A release key has to sign each agent release too; `sudo` stays without effect in programs that run over the agent.
+- ADR-142 is built first. Nothing is built yet, and the agent repository did not change.
+- Affected: both ADRs, the "Amended by" lines in ADR-075, ADR-081 and ADR-135, and the ADR index.
+
+Checks: docs tests (links, ADR index). No code, so no other tests were run.
+
+## 2027-01-01 — ADR-143 proposed: programs over the agent, as a user that the host names
+
+- New, for the owner to decide; nothing is built. A host with the agent would run programs and templates as one normal user. Root on the host names it in the allow list; the message has no user.
+- It says which users are refused, what a program inherits, and how a service of its own is protected, directive by directive. It also says what a stolen signing key could do then, alone and together with ADR-142.
+- Four questions are open. ADR-075 and ADR-081 name it as a proposed amendment.
+- Affected: `docs/adr/`. The agent repository would need the first part; nothing changed there.
+
+Checks: docs tests (links, ADR index). Nothing of the design was tried: no systemd, no real host.
+
+## 2027-01-01 — ADR-142 proposed: agents are updated from Machinarchy
+
+- New, for the owner to decide; nothing is built. An owner updates the agents of a few hosts first and then the rest, only where the host allows it, and only the difference is sent.
+- It asks for a second signature, made with a key that no server has: if the program came from the server with only the signing key behind it, a thief of that key would be root. It shows with times how a host is back on its old version within five minutes, and who puts the root service back.
+- Five questions are open. ADR-075 and ADR-135 name it as a proposed amendment.
+- Affected: `docs/adr/`. The agent repository would need the first part; nothing changed there.
+
+Checks: docs tests (links, ADR index). The sizes from 0.13.4 and 0.12.0 to 0.13.5 were made again from the tags with `zstd`. Nothing of the design was tried: no systemd, no real host.
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.

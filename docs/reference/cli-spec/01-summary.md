@@ -57,12 +57,13 @@ Decisions D1-D5 were fixed by the product owner; D6-D17 are made in this spec. "
 | D16 | **No new runtime dependencies in V1 except an optional, build-tagged OS keychain** (see `05-architecture.md`). Prompts are built on `bufio` + `x/term`. | A prompt library (survey, bubbletea, huh). | Each pulls dozens of transitive packages into a security tool for features we can write in ~300 lines. |
 | D18 | **Tab completion is in V1, git-style: `machinarchy h<TAB>` lists matching commands, `machinarchy hosts show we<TAB>` lists real host names.** Built on Cobra's existing completion (no new dependency); dynamic candidates come from the API with a short budget, are sanitised, and never prompt or write. `machinarchy completion install` writes the script to the shell's standard auto-load location and never edits rc files. **This reverses fixed decision 11** ("not in V1: designed shell completion") at the product owner's request. | Static completion only (commands and flags). | Completing host names, envs, access entries, run IDs and tags is what makes the CLI feel like git; static-only would complete the part users already remember. |
 | D17 | **`--plain` / `MACHINARCHY_PLAIN=1`** removes lore, colour, symbols and live redraws. Lore is a second line after a plain first line and never appears in errors or security text. | Lore everywhere. | Searchable errors and unambiguous security text matter more than flavour. |
+| D19 | **`machinarchy doctor` says which of the server's own settings stand in the way** ([ADR-138](../../adr/ADR-138-doctor-checks-the-servers-own-settings.md), accepted 2027-01-01, not built yet). The server judges, the CLI shows; only owners may ask. **This reverses fixed decision 11** for `doctor`. | Errors with a next step only. | They help only after something has failed; without executor builds a run is even accepted first. |
 
 ## 6. Excluded from V1
 
 | Item | Why |
 |---|---|
-| `doctor`, `fix` | Decision 11 (still in force). Diagnostics come from errors that carry a next step. |
+| `fix` | Decision 11 (still in force for `fix`; `doctor` is D19). Diagnostics come from errors that carry a next step. |
 | Completion for PowerShell and for aliases of deprecated commands | bash, zsh and fish are specified and tested; PowerShell works through Cobra's generator; since step 130.3 a test for the Windows job of CI checks that it offers host names. Deprecated aliases are hidden from completion. |
 | Client-side batching above 200 hosts | D15. |
 | Plugins, custom output templates (`jsonpath`, `go-template`) | Not needed for the five-minute goal. kubectl wins here (`07-brand.md`). |

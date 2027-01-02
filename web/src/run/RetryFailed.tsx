@@ -43,11 +43,18 @@ export function NotRetried({ operation }: { operation: Operation }) {
   return runActive(operation.status.state) || plan.again.length > 0 ? null : <Skipped plan={plan} />;
 }
 
-export function RetryFailed({ operation }: { operation: Operation }) {
+export function RetryFailed({ operation, onAsk }: { operation: Operation; /** Asks an owner for it, where this person may only look. */ onAsk?: (hostIds: string[]) => void }) {
   const canRun = useCanRun();
   const [open, setOpen] = useState(false);
   const plan = split(operation);
   if (runActive(operation.status.state) || plan.again.length === 0) return null;
+  if (onAsk) {
+    return (
+      <button type="button" className="btn btn-primary" onClick={() => onAsk(plan.again.map((t) => t.spec.hostId))}>
+        Ask again where it failed
+      </button>
+    );
+  }
   return (
     <div className="retry">
       <button type="button" className="btn btn-primary" disabled={!canRun} onClick={() => setOpen(true)}>

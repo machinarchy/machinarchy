@@ -71,6 +71,12 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 		return fmt.Errorf("%w: a preparation needs a second owner, or the only owner for at most %d hosts", resource.ErrConflict, resource.MaxPrepareHostsAlone)
 	}
 	return s.inTx(ctx, "Operation approval", func(ctx context.Context, tx *sql.Tx) error {
+		// Before any write: whoever removes a member locks the members first, too.
+		if approval.Decision == resource.ApprovalConfirmed {
+			if err := s.core.KeepOnlyOwner(ctx, tx, op.WorkspaceID, approval.DecidedByUserID, *approval.DecidedAt); err != nil {
+				return err
+			}
+		}
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE operations SET state = ?, revision = ?, finished_at = ?
 		WHERE workspace_id = ? AND id = ? AND revision = ? AND state = ?`), string(op.Status.State), op.Revision, nullableTimeText(op.FinishedAt),
 			op.WorkspaceID, string(op.ID), expectedRevision, string(resource.OperationPendingApproval))
@@ -79,11 +85,6 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 		}
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
-		}
-		if approval.Decision == resource.ApprovalConfirmed {
-			if err := s.core.KeepOnlyOwner(ctx, tx, op.WorkspaceID, approval.DecidedByUserID, *approval.DecidedAt); err != nil {
-				return err
-			}
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_approvals SET decision = ?, decided_by_user_id = ?, decided_at = ?, note = ? WHERE operation_id = ?`),
 			approval.Decision, approval.DecidedByUserID, sqldialect.Time(*approval.DecidedAt), approval.Note, string(op.ID)); err != nil {
@@ -100,6 +101,9 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 		details := map[string]string{"targets": fmt.Sprint(len(op.Status.Targets))}
 		if approval.Note != "" {
 			details["note"] = approval.Note
+		}
+		if len(op.RoleMissingIn) > 0 {
+			details["role_missing_in"] = environmentList(op.RoleMissingIn)
 		}
 		if err := s.audit(ctx, tx, op.WorkspaceID, action, domain.AuditTargetOperation, string(op.ID), details); err != nil {
 			return err

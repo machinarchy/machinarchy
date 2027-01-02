@@ -3,6 +3,7 @@ package runs
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -39,6 +40,9 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 	// nobody is asked about lines that were not shown.
 	if capability := op.Spec.Capability(); !f.Config().Quiet() || (capability != nil && capability.Name == api.TaskExecutorPrepare) {
 		showPending(f, op)
+	} else if missing := shared.WhyItWaits(roleReason(op)); missing != "" {
+		// Said with --quiet too: the approval takes the place of this right.
+		shared.WriteLine(f.Streams.ErrOut, missing)
 	}
 	if f.DryRun() {
 		return nil
@@ -56,7 +60,7 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 	if o.Reject {
 		decided, err = client.RejectOperation(ctx, id)
 	} else {
-		decided, err = client.ApproveOperation(ctx, id)
+		decided, err = client.ApproveOperation(ctx, id, shared.RoleMissingIn(op.Spec.ApprovalReasons))
 	}
 	if err != nil {
 		return fmt.Errorf("%s run %s: %w", action, short, err)
@@ -115,7 +119,8 @@ func showPending(f *cli.Factory, op *api.Operation) {
 		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: prepare hosts for tasks that need root, with sudo", short))
 		shared.WritePreparation(out, preparation, shared.PrepareHostNames(op))
 	case run != nil && len(run.Argv) > 0:
-		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: %s", short, sanitize.Line(strings.Join(run.Argv, " "))))
+		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: %s", short, shared.CommandText(run.Argv)))
+		writeHidden(out, "command", run.Argv...)
 	case capability != nil:
 		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: capability %s", short, sanitize.Line(capability.Name)))
 		// The input says what the capability does (which service, which action).
@@ -149,9 +154,34 @@ func showPending(f *cli.Factory, op *api.Operation) {
 	}
 }
 
+// roleReason is the reason "role" of a run alone, nothing without one.
+func roleReason(op *api.Operation) []api.ApprovalReason {
+	for _, reason := range op.Spec.ApprovalReasons {
+		if reason.Code == "role" {
+			return []api.ApprovalReason{reason}
+		}
+	}
+
+	return nil
+}
+
+// writeHidden says that a text holds characters that are not printed, so that
+// nobody approves something else than they read.
+func writeHidden(out io.Writer, what string, parts ...string) {
+	removed := 0
+	for _, part := range parts {
+		_, n := sanitize.Clean(part)
+		removed += n
+	}
+	if removed > 0 {
+		shared.WriteLine(out, fmt.Sprintf("Careful: this %s has characters that nobody sees (%d). They are left out here. Reject it if you do not know why they are there.", what, removed))
+	}
+}
+
 // writeReason prints why a run was started, above what it runs.
 func writeReason(f *cli.Factory, op *api.Operation) {
 	if op.Spec.Reason != "" {
 		shared.WriteLine(f.Streams.ErrOut, "Reason: "+sanitize.Line(op.Spec.Reason))
+		writeHidden(f.Streams.ErrOut, "reason", op.Spec.Reason)
 	}
 }

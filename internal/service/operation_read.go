@@ -31,8 +31,14 @@ func (s *OperationService) shownOperation(ctx context.Context, principal domain.
 	if op, err = s.withVisibleLeftOut(ctx, principal, op); err != nil {
 		return nil, false, err
 	}
+	if !execute && ownRequest(principal, op) {
+		return requestAsAuthor(op), false, nil
+	}
 	if !execute {
 		return redactOperation(op), false, nil
+	}
+	if op, err = s.actors.withRoleReason(ctx, principal, op, s.builder.rules.now()); err != nil {
+		return nil, false, err
 	}
 	return withoutPlanKey(op), true, nil
 }

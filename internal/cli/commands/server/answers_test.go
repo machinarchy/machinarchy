@@ -225,7 +225,7 @@ func TestAdvancedAnswers(t *testing.T) {
 		"y", "Root", "me@example.com", "y", "owner.txt",
 		"y", "10.1.0.0/16", "10.1.2.0/24", "22,2222",
 		"y", "back", "y", "y", "uptime,systemctl is-active {unit}",
-		"y", "5", "reboot", "30m",
+		"y", "5", "reboot", "30m", "y",
 		"y", "2", "db.txt", "y", "ca.pem",
 		"y", "y", "9444", // no word about a certificate
 		"y", "mail.example.com", "tls", "", "robot", "mail.txt", "robot@example.com", "",
@@ -244,7 +244,7 @@ func TestAdvancedAnswers(t *testing.T) {
 	for name, wanted := range map[string][]string{
 		settingsFile: {
 			"\nMACHINARCHY_SSH_ALLOWED_CIDRS=10.1.0.0/16\n", "\nMACHINARCHY_SSH_ALLOWED_PORTS=22,2222\n", "\nMACHINARCHY_SSH_DENIED_CIDRS=10.1.2.0/24\n",
-			"\nMACHINARCHY_EXECUTION_ALLOWED_PROGRAMS=uptime,systemctl is-active {unit}\n", "\nMACHINARCHY_RUN_APPROVAL_MIN_TARGETS=5\n",
+			"\nMACHINARCHY_EXECUTION_ALLOWED_PROGRAMS=uptime,systemctl is-active {unit}\n", "\nMACHINARCHY_RUN_APPROVAL_MIN_TARGETS=5\n", "\nMACHINARCHY_RUN_REQUESTS_ENABLED=true\n",
 			"\nMACHINARCHY_DATABASE_ENGINE=postgres\n", "\nMACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=:9444\n", "\nMACHINARCHY_AGENT_GATEWAY_ENABLED=true\n", "\nMACHINARCHY_SMTP_TLS=tls\n",
 			"\nMACHINARCHY_PUBLIC_URL=https://machinarchy.example.com\n", "\nMACHINARCHY_LOG_LEVEL=warn\n", "\nMACHINARCHY_RUN_OUTPUT_RETENTION=0\n",
 		},

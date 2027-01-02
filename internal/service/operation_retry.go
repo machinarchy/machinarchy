@@ -27,6 +27,7 @@ func (s *OperationService) linkRetry(ctx context.Context, principal domain.Princ
 	var shown bool
 	if err == nil {
 		shown, err = s.mayShowOutput(ctx, principal, old)
+		shown = shown || ownRequest(principal, old)
 	}
 	if errors.Is(err, resource.ErrOperationNotFound) {
 		return fmt.Errorf("%w: retryOf: there is no such run", domain.ErrInvalidInput)

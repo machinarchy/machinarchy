@@ -144,6 +144,11 @@ definitions:
     properties:
       accessProfileId:
         type: string
+      connectorKind:
+        description: |-
+          ConnectorKind is the way in: ssh for the start script and the join
+          route, agent for the enrolment of an agent. It is fixed with the token.
+        type: string
       createdAt:
         type: string
       createdBy:
@@ -187,7 +192,9 @@ definitions:
         description: Token is the secret, shown only in this response.
         type: string
       username:
-        description: Username and PublicKey are the login the server has to let in.
+        description: |-
+          Username and PublicKey are the login the server has to let in, empty for
+          an agent token.
         type: string
       warnings:
         description: 'Warnings is what needs a look: ends-soon, full, refused.'
@@ -299,6 +306,11 @@ definitions:
   agents.joinTokenView:
     properties:
       accessProfileId:
+        type: string
+      connectorKind:
+        description: |-
+          ConnectorKind is the way in: ssh for the start script and the join
+          route, agent for the enrolment of an agent. It is fixed with the token.
         type: string
       createdAt:
         type: string
@@ -436,6 +448,11 @@ definitions:
         allOf:
         - $ref: '#/definitions/domain.Role'
         description: Role is the caller's effective role in the workspace.
+      runRequests:
+        description: |-
+          RunRequests says that the caller can ask an owner for a command where they
+          may not run it themselves (askApproval, ADR-139). Never for an API token.
+        type: boolean
       secondFactorSetupRequired:
         description: |-
           SecondFactorSetupRequired says that this session can only set up a second
@@ -1047,6 +1064,14 @@ definitions:
       thing:
         description: Thing says what it is about, such as "hosts, web-01".
         type: string
+    type: object
+  managedresource.approveRequest:
+    properties:
+      roleMissingIn:
+        description: RoleMissingIn are the environments of the run's reason "role".
+        items:
+          type: string
+        type: array
     type: object
   managedresource.assignmentRequest:
     properties:
@@ -2106,7 +2131,15 @@ definitions:
         - hosts
         - root
         - asked
+        - role
         type: string
+      environments:
+        description: |-
+          Environments are those where the author may not run commands now. An
+          approval names them (roleMissingIn).
+        items:
+          type: string
+        type: array
       moreThan:
         type: integer
       program:
@@ -3409,6 +3442,11 @@ definitions:
           IdempotencyKey is the submitter's Idempotency-Key (ADR-072), empty
           when none was sent.
         type: string
+      requested:
+        description: |-
+          Requested says that the author had no right to run this and asked an owner
+          for it (ADR-139). It never changes, and it counts for the limits.
+        type: boolean
       revision:
         type: integer
       scheduleId:
@@ -3567,6 +3605,10 @@ definitions:
         type: string
       id:
         type: string
+      requested:
+        description: Requested says that the author had no right to run it and asked
+          an owner.
+        type: boolean
       scheduleId:
         description: ScheduleID and ScheduledFor are set on an Operation a schedule
           created.
@@ -3927,7 +3969,10 @@ definitions:
         - nobody
         type: string
       needsApproval:
-        description: NeedsApproval is true when a rule holds the run, for Reasons.
+        description: |-
+          NeedsApproval is true when a rule holds the run, for Reasons, or when the
+          caller may not run it there and can only ask for it. The one reason is then
+          "role": a rule is not named to them.
         type: boolean
       reasons:
         items:
@@ -7138,8 +7183,9 @@ paths:
       - application/json
       description: |-
         Owner in a login session only. Servers that join with it get its environment, tags and access entry, and at
-        most maxHosts of them exist at once. The entry is an SSH one whose public key the server knows. The secret
-        is returned once and stored only as a hash.
+        most maxHosts of them exist at once. The entry is an SSH one whose public key the server knows, or one for
+        agents: an agent then sends the secret in place of its one-time enrolment token, and becomes a host. The
+        secret is returned once and stored only as a hash.
       parameters:
       - description: Join token
         in: body
@@ -7760,7 +7806,7 @@ paths:
         the token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and
         trusts the host keys sent. 201 for a new host, 200 when the same server is already there; its trusted keys stay, and
         untrustedHostKeys lists what was sent beside them. A token that is
-        unknown, full, over or revoked gets the same 401. Unknown tokens slow down the address they come from; a token
+        unknown, full, over, revoked or made for agents gets the same 401. Unknown tokens slow down the address they come from; a token
         that would let the server in does not wait.
       parameters:
       - description: The server
@@ -12694,6 +12740,10 @@ paths:
         Give task (a task name with its input: argv over SSH for hosts with an ssh Access Profile, or an agent
         capability such as runtime.info or service.status for hosts with an agent Access Profile) or template, not both.
         Results arrive per target.
+        Who may not run a command on one of the hosts can ask an owner for it where the server allows that: send
+        askApproval with the task exec.run. Every host then waits for the approval. Without askApproval, with a
+        template or another task, and with an API token, it is refused (403). 409 run_request_limit: 5 of one
+        person wait, or they asked 20 times in 24 hours.
       parameters:
       - description: Request
         in: body
@@ -12806,16 +12856,23 @@ paths:
       - Managed
   /api/v1/managed/operations/{id}/approve:
     post:
-      description: Owner-only. The owner who started the run cannot approve it; the
-        only owner can confirm it with a fresh code, the preparation of a host for
-        at most 10 hosts. The run is queued and executes as submitted. 409 when the
-        run is not waiting or its window closed (it is then cancelled).
+      consumes:
+      - application/json
+      description: |-
+        Owner-only. The owner who started the run cannot approve it; the only owner can confirm it with a fresh code, the preparation of a host for at most 10 hosts. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).
+        The run shows a reason "role" with the environments where whoever started it may not run commands now; send them as roleMissingIn. 409 author_role_missing when one is not among them: the run goes on waiting, so read it again. 409 when its author is no longer a member (the run is then cancelled), or no longer an owner and the run needs one.
       parameters:
       - description: Operation ID
         in: path
         name: id
         required: true
         type: string
+      - description: Where the author may not run commands, as the run said; not needed
+          when it says nothing
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/managedresource.approveRequest'
       - description: 'Fresh code of the authenticator app, only for the only owner,
           who confirms a run of their own or of an account they set up (ADR-123).
           Without it: 403 fresh_code_required, and nothing has changed. A recovery
@@ -12848,6 +12905,14 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "415":
+          description: Unsupported Media Type
           schema:
             $ref: '#/definitions/httperr.Body'
         "429":

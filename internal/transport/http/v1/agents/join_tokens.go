@@ -51,7 +51,10 @@ type joinTokenView struct {
 	EnvironmentID   int               `json:"environmentId"`
 	Labels          map[string]string `json:"labels"`
 	AccessProfileID string            `json:"accessProfileId"`
-	MaxHosts        int               `json:"maxHosts"`
+	// ConnectorKind is the way in: ssh for the start script and the join
+	// route, agent for the enrolment of an agent. It is fixed with the token.
+	ConnectorKind string `json:"connectorKind"`
+	MaxHosts      int    `json:"maxHosts"`
 	// Hosts counts those that came in with the token and still exist.
 	Hosts     int        `json:"hosts"`
 	CreatedBy int        `json:"createdBy"`
@@ -73,7 +76,7 @@ func viewJoinToken(t resource.JoinToken) joinTokenView {
 		labels = map[string]string{}
 	}
 	return joinTokenView{ID: t.ID, Name: t.Name, EnvironmentID: t.EnvironmentID, Labels: labels,
-		AccessProfileID: string(t.AccessProfileID), MaxHosts: t.MaxHosts, Hosts: t.Hosts, CreatedBy: t.CreatedBy,
+		AccessProfileID: string(t.AccessProfileID), ConnectorKind: string(t.Connector), MaxHosts: t.MaxHosts, Hosts: t.Hosts, CreatedBy: t.CreatedBy,
 		CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt, RevokedAt: t.RevokedAt, Refused: t.Refused, LastRefusedAt: t.LastRefusedAt,
 		Warnings: t.Warnings(time.Now()), ForgetAfterSeconds: int64(t.ForgetAfter / time.Second)}
 }
@@ -82,7 +85,8 @@ type createJoinTokenResponse struct {
 	joinTokenView
 	// Token is the secret, shown only in this response.
 	Token string `json:"token"`
-	// Username and PublicKey are the login the server has to let in.
+	// Username and PublicKey are the login the server has to let in, empty for
+	// an agent token.
 	Username  string `json:"username"`
 	PublicKey string `json:"publicKey"`
 	// Reaches are the assignments and enabled schedules these servers will get.
@@ -106,8 +110,9 @@ type joinTokenList struct {
 // createJoinToken godoc
 // @Summary Make a join token for new servers
 // @Description Owner in a login session only. Servers that join with it get its environment, tags and access entry, and at
-// @Description most maxHosts of them exist at once. The entry is an SSH one whose public key the server knows. The secret
-// @Description is returned once and stored only as a hash.
+// @Description most maxHosts of them exist at once. The entry is an SSH one whose public key the server knows, or one for
+// @Description agents: an agent then sends the secret in place of its one-time enrolment token, and becomes a host. The
+// @Description secret is returned once and stored only as a hash.
 // @Tags Agents
 // @Accept json
 // @Produce json
@@ -241,7 +246,7 @@ type joinResponse struct {
 // @Description the token, the address the request comes from (MACHINARCHY_TRUSTED_PROXIES applies) with SSH port 22, and
 // @Description trusts the host keys sent. 201 for a new host, 200 when the same server is already there; its trusted keys stay, and
 // @Description untrustedHostKeys lists what was sent beside them. A token that is
-// @Description unknown, full, over or revoked gets the same 401. Unknown tokens slow down the address they come from; a token
+// @Description unknown, full, over, revoked or made for agents gets the same 401. Unknown tokens slow down the address they come from; a token
 // @Description that would let the server in does not wait.
 // @Tags Agents
 // @Accept json

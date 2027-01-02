@@ -7,6 +7,7 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { Table } from "../components/Table";
+import { useServerStatus } from "../live";
 import { may, rolesInWords } from "../may";
 
 // Owner-only areas. A Reader sees that they exist and who to ask, never their
@@ -110,12 +111,7 @@ export function SettingsWorkspace() {
 }
 
 export function SettingsServer() {
-  const status = useQuery({
-    queryKey: ["server-status"],
-    queryFn: async () => ({ ready: await api.ready(), version: (await api.version()).version }),
-    refetchInterval: 30_000,
-    retry: false,
-  });
+  const status = useServerStatus();
   return (
     <div className="page">
       <header className="page-head">
@@ -132,7 +128,7 @@ export function SettingsServer() {
           </div>
         </Skeleton>
       )}
-      {status.data && (
+      {status.data && !status.isError && (
         <section className="card" aria-label="Server details">
           <dl className="facts">
             <dt className="label">Release</dt>

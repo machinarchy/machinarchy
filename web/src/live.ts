@@ -1,6 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import type { Operation, TargetOutput } from "./api";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError, request, type Operation, type TargetOutput } from "./api";
 
 // Streams are Server-Sent Events. The server ends each one within its request
 // deadline and EventSource reconnects by itself, with the id of the last event:
@@ -56,22 +56,125 @@ function keepOpen(url: string, listen: (source: EventSource) => void, on: { open
   };
 }
 
-/** Refetches host data whenever the server says hosts changed. */
-export function useHostEvents() {
+const STATUS = "server-status";
+// How often the server is asked whether it is there, and while it is not.
+const CHECK = 30_000;
+const CHECK_LOST = 5_000;
+// A network that swallows everything gives no error, so silence counts as one.
+const SILENCE = 10_000;
+
+/** Nothing came back, or only a proxy's word that the server is gone. An answer that refuses is an answer. */
+const unreachable = (error: unknown) => !!error && !(error instanceof ApiError && error.status < 500);
+
+async function readStatus() {
+  const signal = AbortSignal.timeout(SILENCE);
+  const ready = await api.ready(signal);
+  const { version } = await request<{ version: string }>("/api/v1/version", { signal });
+  // A server can be not ready and still give its data, for example when only
+  // the agents cannot connect. Then what is shown is not old.
+  const readable = ready || (await request("/api/v1/me", { signal }).then(
+    () => true,
+    (error: unknown) => !unreachable(error),
+  ));
+  return { ready, readable, version };
+}
+
+/** Whether the server is there and ready, and its release. */
+export function useServerStatus() {
+  return useQuery({
+    queryKey: [STATUS],
+    queryFn: readStatus,
+    refetchInterval: ({ state }) => (unreachable(state.error) || state.data?.readable === false ? CHECK_LOST : CHECK),
+    retry: false,
+    // Asked without a network too: otherwise the last good answer would stand.
+    networkMode: "always",
+  });
+}
+
+export interface Lost {
+  why: "unreachable" | "not ready";
+  /** When something was last read, in milliseconds: nothing shown is newer. */
+  since: number;
+}
+
+const lastRead = (queries: QueryClient) => Math.max(...queries.getQueryCache().getAll().map((query) => query.state.dataUpdatedAt));
+
+/**
+ * Says while nothing new can be read. Once the server is back, everything shown
+ * is read again first, so that old data never stands there without the notice.
+ */
+function useLost(status: ReturnType<typeof useServerStatus>): Lost | null {
   const queries = useQueryClient();
+  const [lost, setLost] = useState<Lost | null>(null);
+  const why = unreachable(status.error) ? "unreachable" : status.data?.readable === false ? "not ready" : null;
+  const back = lost !== null && why === null && !status.isPending;
   useEffect(() => {
-    if (typeof EventSource === "undefined") return;
-    return keepOpen(
-      "/api/v1/managed/hosts/events",
-      (source) =>
-        source.addEventListener("hosts", () => {
-          void queries.invalidateQueries({ queryKey: ["hosts"] });
-          void queries.invalidateQueries({ queryKey: ["host"] });
-        }),
-      // A session that ended leads back to sign-in.
-      { refused: () => void queries.invalidateQueries({ queryKey: ["me"] }) },
-    );
+    if (why) setLost((before) => ({ why, since: before?.since ?? lastRead(queries) }));
+  }, [why, queries]);
+  useEffect(() => {
+    if (!back) return;
+    let gone = false;
+    void queries.invalidateQueries({ predicate: (query) => query.queryKey[0] !== STATUS }).then(() => {
+      if (!gone) setLost(null);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [back, queries]);
+  return lost;
+}
+
+/** Refetches host data whenever the server says hosts changed, and tells when the connection is gone. */
+export function useHostEvents(): Lost | null {
+  const queries = useQueryClient();
+  const status = useServerStatus();
+  const streaming = useRef(true);
+  useEffect(() => {
+    const check = () => void queries.invalidateQueries({ queryKey: [STATUS] });
+    const away = () => {
+      streaming.current = false;
+      check();
+    };
+    window.addEventListener("offline", check);
+    window.addEventListener("online", check);
+    const close =
+      typeof EventSource === "undefined"
+        ? undefined
+        : keepOpen(
+            "/api/v1/managed/hosts/events",
+            (source) => source.addEventListener("hosts", () => readHosts(queries)),
+            {
+              open: () => {
+                if (!streaming.current) check();
+                streaming.current = true;
+              },
+              away,
+              refused: () => {
+                away();
+                // A session that ended leads back to sign-in.
+                void queries.invalidateQueries({ queryKey: ["me"] });
+              },
+            },
+          );
+    return () => {
+      window.removeEventListener("offline", check);
+      window.removeEventListener("online", check);
+      close?.();
+    };
   }, [queries]);
+
+  // The server answers but its stream does not: then nobody says that a host
+  // changed, so the hosts are read with every check.
+  const { dataUpdatedAt } = status;
+  useEffect(() => {
+    if (dataUpdatedAt && !streaming.current) readHosts(queries);
+  }, [dataUpdatedAt, queries]);
+  return useLost(status);
+}
+
+function readHosts(queries: QueryClient) {
+  void queries.invalidateQueries({ queryKey: ["hosts"] });
+  void queries.invalidateQueries({ queryKey: ["host"] });
 }
 
 export interface RunProgress {

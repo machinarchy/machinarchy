@@ -314,3 +314,59 @@ func TestForgetNothingWhileMostWatchedHostsAreSilent(t *testing.T) {
 		f.there("three", "four")
 	})
 }
+
+// A host whose check says nothing, such as one whose agent was revoked, is
+// neither silent nor there: it does not make the silent ones fewer than most.
+func TestForgetCountsNoHostThatSaysNothing(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		f := newForgetSetup(t, engine)
+		token := f.token("forgetting", map[string]any{"forgetAfterSeconds": 3600})
+		for i := range 3 {
+			silentHost, revoked := fmt.Sprintf("silent-%d", i), fmt.Sprintf("revoked-%d", i)
+			f.add(token, silentHost, fmt.Sprintf("203.0.113.%d", i+1))
+			f.add(token, revoked, fmt.Sprintf("203.0.113.%d", i+11))
+			f.answers[silentHost], f.answers[revoked] = silent, reachable(resource.ConditionFalse, "AgentNotEnrolled")
+		}
+		f.add(f.token("witness", nil), "witness", "203.0.113.99")
+		f.answers["witness"] = answering
+		for range 6 {
+			f.pass(tick)
+		}
+		f.there("silent-0", "silent-1", "silent-2", "revoked-0", "revoked-1", "revoked-2")
+	})
+}
+
+// An SSH host is dialed and an agent calls in, so neither shows that the way of
+// the other works.
+func TestForgetNeedsAWitnessReachedTheSameWay(t *testing.T) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
+		f := newForgetSetup(t, engine)
+		token := f.token("forgetting", map[string]any{"forgetAfterSeconds": 3600})
+		f.add(token, "ssh", "203.0.113.1")
+		f.add(token, "agent", "203.0.113.2")
+		f.add(f.token("witness", nil), "witness", "203.0.113.9")
+		agentSilent := reachable(resource.ConditionFalse, "AgentDisconnected")
+		for name, answers := range map[string]map[string]resource.Condition{
+			"an SSH host for an agent": {"ssh": answering, "agent": agentSilent, "witness": answering},
+			"an agent for an SSH host": {"ssh": silent, "agent": reachable(resource.ConditionTrue, "AgentConnected"),
+				"witness": reachable(resource.ConditionTrue, "AgentOnTwoMachines")},
+		} {
+			f.answers = answers
+			for range 6 {
+				f.pass(tick)
+			}
+			t.Log(name)
+			f.there("ssh", "agent", "witness")
+		}
+
+		// An agent with a wrong clock is there: it is refused, not silent.
+		f.answers = map[string]resource.Condition{"ssh": answering, "agent": agentSilent, "witness": reachable(resource.ConditionFalse, "AgentClockWrong")}
+		for range 3 {
+			f.pass(tick)
+		}
+		f.there("agent")
+		f.pass(tick)
+		f.gone("agent")
+		f.there("ssh", "witness")
+	})
+}

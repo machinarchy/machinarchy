@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -314,7 +315,7 @@ func (f *fakeClient) ExportOperation(_ context.Context, id string) (json.RawMess
 	return json.RawMessage(`{"exportedAt":"2026-12-01T10:00:00Z","operation":{"id":"` + id + `","status":{"state":"Succeeded"}}}`), nil
 }
 
-func (f *fakeClient) ApproveOperation(_ context.Context, id string) (*api.Operation, error) {
+func (f *fakeClient) ApproveOperation(_ context.Context, id string, _ []string) (*api.Operation, error) {
 	return &api.Operation{ID: id, Status: api.OperationStatus{State: "Queued"}}, nil
 }
 
@@ -783,6 +784,7 @@ func newAPIServer(t *testing.T, handler func(w http.ResponseWriter, r *http.Requ
 		server.requests = append(server.requests, apiRequest{Method: r.Method, Path: r.URL.Path, Auth: r.Header.Get("Authorization"), Body: body.Bytes()})
 		server.mu.Unlock()
 
+		r.Body = io.NopCloser(body) // for a handler that looks at it
 		handler(w, r)
 	}))
 	t.Cleanup(server.Close)

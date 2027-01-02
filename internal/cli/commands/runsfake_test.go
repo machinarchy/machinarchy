@@ -61,15 +61,19 @@ type runFake struct {
 	cancels []string
 	// needsApproval makes the server hold new runs for approval; decisions lists approve/reject calls.
 	needsApproval bool
+	// requested makes the server say that whoever asks may not run it alone.
+	requested bool
 	// members answers ListMembers; nil refuses it, as the server does for a non-owner.
 	members []api.Member
 	// summaries, when set, is what the list of runs answers.
-	summaries    []api.OperationSummary
-	decisions    []string
-	decideErr    error
-	confirmNote  string // set: the server records a confirmation by the only owner
-	cancelScript func(op api.Operation) []api.Operation
-	outputByHost map[string]string // "runID/hostID/stream"
+	summaries []api.OperationSummary
+	decisions []string
+	// roleMissingIn is the list of the last approval.
+	roleMissingIn []string
+	decideErr     error
+	confirmNote   string // set: the server records a confirmation by the only owner
+	cancelScript  func(op api.Operation) []api.Operation
+	outputByHost  map[string]string // "runID/hostID/stream"
 }
 
 func newRunFake(hosts ...api.Host) *runFake {
@@ -261,6 +265,7 @@ func (r *runFake) SubmitOperation(ctx context.Context, input api.OperationInput)
 			pending = append(pending, api.OperationTarget{Spec: api.OperationTargetSpec{HostID: host.Metadata.ID, DisplayName: host.Metadata.Name}, State: "Pending"})
 		}
 		op := operation(id, "PendingApproval", pending...)
+		op.Requested = r.requested
 		op.Spec = api.OperationSpec{Work: input.Work}
 		op.Status.Approval = &api.OperationApproval{ExpiresAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 		r.store[id] = &op
@@ -453,7 +458,8 @@ func (r *runFake) builder() cli.APIClientBuilder {
 	return func(profile.Target) (api.Client, error) { return r, nil }
 }
 
-func (r *runFake) ApproveOperation(_ context.Context, id string) (*api.Operation, error) {
+func (r *runFake) ApproveOperation(_ context.Context, id string, roleMissingIn []string) (*api.Operation, error) {
+	r.roleMissingIn = roleMissingIn
 	return r.decide(id, "approve", "Queued")
 }
 
