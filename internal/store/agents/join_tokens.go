@@ -23,7 +23,7 @@ var _ resource.JoinTokenStore = (*Store)(nil)
 var _ resource.JoinForgetStore = (*Store)(nil)
 
 // #nosec G101 -- column names, not credentials
-const joinTokenColumns = `id, workspace_id, name, environment_id, labels, access_profile_id, max_hosts, created_by, protection_confirmed,
+const joinTokenColumns = `id, workspace_id, name, environment_id, labels, access_profile_id, connector, max_hosts, created_by, protection_confirmed,
 	created_at, expires_at, revoked_at, refused_count, last_refused_at, forget_after_seconds,
 	(SELECT COUNT(*) FROM join_hosts h WHERE h.token_id = join_tokens.id)`
 
@@ -32,7 +32,7 @@ func scanJoinToken(row interface{ Scan(...any) error }) (*resource.JoinToken, er
 	var labels, profile, created, expires string
 	var revoked, refused sql.NullString
 	var forgetAfter, confirmed int64
-	if err := row.Scan(&token.ID, &token.WorkspaceID, &token.Name, &token.EnvironmentID, &labels, &profile, &token.MaxHosts,
+	if err := row.Scan(&token.ID, &token.WorkspaceID, &token.Name, &token.EnvironmentID, &labels, &profile, &token.Connector, &token.MaxHosts,
 		&token.CreatedBy, &confirmed, &created, &expires, &revoked, &token.Refused, &refused, &forgetAfter, &token.Hosts); err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func scanJoinToken(row interface{ Scan(...any) error }) (*resource.JoinToken, er
 // CreateJoinToken stores a new token (its hash only) and audits it. A token
 // that has ended gives up its name.
 func (s *Store) CreateJoinToken(ctx context.Context, token resource.JoinToken) error {
-	if token.ID == "" || len(token.Hash) != 64 || token.CreatedBy <= 0 || token.EnvironmentID <= 0 {
+	if token.ID == "" || len(token.Hash) != 64 || token.CreatedBy <= 0 || token.EnvironmentID <= 0 || token.Connector == "" {
 		return fmt.Errorf("%w: incomplete join token", domain.ErrInvalidInput)
 	}
 	labels, err := json.Marshal(token.Labels)
@@ -81,9 +81,9 @@ func (s *Store) CreateJoinToken(ctx context.Context, token resource.JoinToken) e
 			return fmt.Errorf("retire ended join token: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO join_tokens (id, workspace_id, name, token_hash,
-			environment_id, labels, access_profile_id, max_hosts, created_by, created_at, expires_at, forget_after_seconds,
-			protection_confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), token.ID, token.WorkspaceID, token.Name, token.Hash, token.EnvironmentID,
-			string(labels), string(token.AccessProfileID), token.MaxHosts, token.CreatedBy, sqldialect.Time(token.CreatedAt),
+			environment_id, labels, access_profile_id, connector, max_hosts, created_by, created_at, expires_at, forget_after_seconds,
+			protection_confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), token.ID, token.WorkspaceID, token.Name, token.Hash, token.EnvironmentID,
+			string(labels), string(token.AccessProfileID), string(token.Connector), token.MaxHosts, token.CreatedBy, sqldialect.Time(token.CreatedAt),
 			sqldialect.Time(token.ExpiresAt), int64(token.ForgetAfter/time.Second), confirmed); err != nil {
 			if sqldialect.IsUniqueViolation(err) {
 				return taken
@@ -227,8 +227,8 @@ func (s *Store) HostNameTaken(ctx context.Context, workspaceID domain.WorkspaceI
 }
 
 // AddJoinHost implements resource.JoinTokenStore.
-func (s *Store) AddJoinHost(ctx context.Context, token resource.JoinToken, host resource.Host, hostKeys []string, address netip.Addr, replaced resource.ID) error {
-	keys, err := json.Marshal(hostKeys)
+func (s *Store) AddJoinHost(ctx context.Context, token resource.JoinToken, host resource.Host, arrival resource.JoinArrival) error {
+	keys, err := json.Marshal(append([]string{}, arrival.HostKeys...))
 	if err != nil {
 		return err
 	}
@@ -239,14 +239,33 @@ func (s *Store) AddJoinHost(ctx context.Context, token resource.JoinToken, host 
 			return fmt.Errorf("record joined host: %w", err)
 		}
 		details := map[string]string{"name": host.Metadata.Name, "token_id": token.ID, "token_name": token.Name,
-			"address": address.String(), "host_keys": strings.Join(hostKeys, " "),
-			"trust": "host keys sent by the server with a join token"}
-		if replaced != "" {
-			details["replaced_host_id"] = string(replaced)
+			"address": arrival.Address}
+		if arrival.AgentID != "" {
+			details["agent_id"] = arrival.AgentID
+		} else {
+			details["host_keys"] = strings.Join(arrival.HostKeys, " ")
+			details["trust"] = "host keys sent by the server with a join token"
+		}
+		if arrival.Replaced != "" {
+			details["replaced_host_id"] = string(arrival.Replaced)
 		}
 		return s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: token.WorkspaceID, Action: domain.AuditResourceHostJoined,
 			TargetType: domain.AuditTargetResourceHost, TargetID: string(host.Metadata.ID), Details: details})
 	})
+}
+
+// TokenOfHost implements resource.JoinTokenStore.
+func (s *Store) TokenOfHost(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID) (string, error) {
+	var tokenID string
+	err := txn.Reader(ctx, s.db).QueryRowContext(ctx, s.dialect.Bind(`SELECT token_id FROM join_hosts
+		WHERE workspace_id = ? AND host_id = ?`), workspaceID, string(hostID)).Scan(&tokenID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("look up the join token of a host: %w", err)
+	}
+	return tokenID, nil
 }
 
 // RecordJoinRefusal implements resource.JoinTokenStore.
@@ -307,8 +326,9 @@ func (s *Store) RevokeJoinToken(ctx context.Context, workspaceID domain.Workspac
 // token still forgets: its end only stops new servers.
 func (s *Store) ListForgettableHosts(ctx context.Context, after resource.ID, limit int) (hosts []resource.JoinedHost, err error) {
 	rows, err := txn.Reader(ctx, s.db).QueryContext(ctx, s.dialect.Bind(`SELECT h.workspace_id, h.host_id, t.id, t.name,
-		t.forget_after_seconds, h.unanswered_seconds, h.checked_at
+		t.forget_after_seconds, h.unanswered_seconds, h.checked_at, a.last_seen_at
 		FROM join_hosts h JOIN join_tokens t ON t.id = h.token_id
+		LEFT JOIN agent_host_bindings b ON b.host_id = h.host_id LEFT JOIN agents a ON a.id = b.agent_id
 		WHERE t.forget_after_seconds > 0 AND h.host_id > ? ORDER BY h.host_id LIMIT ?`), string(after), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list joined hosts: %w", err)
@@ -318,8 +338,8 @@ func (s *Store) ListForgettableHosts(ctx context.Context, after resource.ID, lim
 		var host resource.JoinedHost
 		var id string
 		var forgetAfter, unanswered int64
-		var checked sql.NullString
-		if err := rows.Scan(&host.WorkspaceID, &id, &host.TokenID, &host.TokenName, &forgetAfter, &unanswered, &checked); err != nil {
+		var checked, seen sql.NullString
+		if err := rows.Scan(&host.WorkspaceID, &id, &host.TokenID, &host.TokenName, &forgetAfter, &unanswered, &checked, &seen); err != nil {
 			return nil, fmt.Errorf("read joined host: %w", err)
 		}
 		host.HostID = resource.ID(id)
@@ -327,9 +347,46 @@ func (s *Store) ListForgettableHosts(ctx context.Context, after resource.ID, lim
 		if host.CheckedAt, err = sqldialect.ParseNullTime(checked); err != nil {
 			return nil, err
 		}
+		if host.AgentSeenAt, err = sqldialect.ParseNullTime(seen); err != nil {
+			return nil, err
+		}
 		hosts = append(hosts, host)
 	}
 	return hosts, rows.Err()
+}
+
+// AgentCameBack implements resource.JoinForgetStore.
+func (s *Store) AgentCameBack(ctx context.Context, host resource.JoinedHost, now time.Time) (back bool, err error) {
+	err = s.inTx(ctx, "look for a joined host's agent", func(ctx context.Context, tx *sql.Tx) error {
+		query := `SELECT a.last_seen_at, a.lease_expires_at FROM agent_host_bindings b JOIN agents a ON a.id = b.agent_id WHERE b.host_id = ?`
+		if s.dialect == sqldialect.PostgreSQL {
+			// The host first, as its removal does, then the agent.
+			if _, err := tx.ExecContext(ctx, s.dialect.Bind(`SELECT 1 FROM managed_hosts WHERE id = ? FOR UPDATE`), string(host.HostID)); err != nil {
+				return fmt.Errorf("lock joined host: %w", err)
+			}
+			query += ` FOR UPDATE OF a`
+		}
+		var seenText, endsText string
+		err := tx.QueryRowContext(ctx, s.dialect.Bind(query), string(host.HostID)).Scan(&seenText, &endsText)
+		if errors.Is(err, sql.ErrNoRows) {
+			back = false
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("read joined host's agent: %w", err)
+		}
+		seen, err := sqldialect.ParseTime(seenText)
+		if err != nil {
+			return err
+		}
+		ends, err := sqldialect.ParseTime(endsText)
+		if err != nil {
+			return err
+		}
+		back = ends.After(now) || host.AgentSeenAt == nil || seen.After(*host.AgentSeenAt)
+		return nil
+	})
+	return back, err
 }
 
 // RecordJoinHostCheck implements resource.JoinForgetStore.

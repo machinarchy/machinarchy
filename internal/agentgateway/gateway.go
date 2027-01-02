@@ -28,6 +28,9 @@ type Config struct {
 	Delivery delivery.Delivery
 	// Commands is the store of the command rows.
 	Commands resource.AgentDeliveryRepository
+	// Registrar registers agents, and knows join tokens; nil: the store, which
+	// knows only tokens for one host.
+	Registrar Registrar
 	// Secrets binds the secret values of a command and answers the agent's
 	// request for them (ADR-079 §3). Without it no value is delivered.
 	Secrets CommandSecrets
@@ -45,6 +48,11 @@ type Config struct {
 	ConnectTimeout  time.Duration
 	Logger          *slog.Logger
 	Registerer      prometheus.Registerer
+}
+
+// Registrar registers an agent as resource.AgentStore does.
+type Registrar interface {
+	RegisterAgent(ctx context.Context, agent resource.Agent, requestID string, enrollment resource.Enrollment) (resource.Agent, error)
 }
 
 // Defaults applied by New when a field is zero.
@@ -229,8 +237,12 @@ func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCe
 		if id, err = randomID("agent-"); err == nil {
 			storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
 			defer cancel()
+			registrar := g.cfg.Registrar
+			if registrar == nil {
+				registrar = g.store
+			}
 			var agent resource.Agent
-			agent, err = g.store.RegisterAgent(storeCtx, resource.Agent{ID: id, Hostname: request.Hostname,
+			agent, err = registrar.RegisterAgent(storeCtx, resource.Agent{ID: id, Hostname: request.Hostname,
 				AgentVersion: request.AgentVersion, OS: request.OS, Architecture: request.Architecture,
 				Capabilities: request.Capabilities, PublicKey: ed25519.PublicKey(request.AgentPublicKey),
 				LeaseID: lease.LeaseID, LeaseExpiresAt: lease.ExpiresAt, RegisteredAt: now, LastSeenAt: now,

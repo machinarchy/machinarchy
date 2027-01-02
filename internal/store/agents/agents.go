@@ -128,7 +128,11 @@ func (s *Store) registerAgent(ctx context.Context, tx *sql.Tx, agent resource.Ag
 	case err == nil:
 		// A known key enrolling again (an agent that lost its identity) must
 		// present a valid enrolment like a new one.
-		consumed, err := s.consumeEnrollment(ctx, tx, enrollment, requestID, existingID, agent.RegisteredAt)
+		bound, err := s.boundHostID(ctx, tx, existingID)
+		if err != nil {
+			return resource.Agent{}, err
+		}
+		consumed, err := s.consumeEnrollment(ctx, tx, enrollment, requestID, existingID, bound, agent.RegisteredAt)
 		if err != nil {
 			return resource.Agent{}, err
 		}
@@ -159,7 +163,7 @@ func (s *Store) registerAgent(ctx context.Context, tx *sql.Tx, agent resource.Ag
 	case !errors.Is(err, sql.ErrNoRows):
 		return resource.Agent{}, fmt.Errorf("read agent registration: %w", err)
 	}
-	consumed, err := s.consumeEnrollment(ctx, tx, enrollment, requestID, agent.ID, agent.RegisteredAt)
+	consumed, err := s.consumeEnrollment(ctx, tx, enrollment, requestID, agent.ID, "", agent.RegisteredAt)
 	if err != nil {
 		return resource.Agent{}, err
 	}
@@ -303,73 +307,10 @@ func (s *Store) RevokeAgent(ctx context.Context, id string, now time.Time) error
 	})
 }
 
-// consumeEnrollment checks the registration's enrolment and, for a per-host
-// token, marks it used. It returns audit details naming how the agent
-// enrolled. The UPDATE re-checks used_at, so two registrations racing for one
-// token cannot both succeed.
-// consumedEnrollment is what a registration's enrolment allows.
-type consumedEnrollment struct {
-	details map[string]string
-	tokenID string
-	hostID  string // bind the agent to this managed host ("" for none)
-	// workspaceID is the host's.
-	workspaceID domain.WorkspaceID
-}
-
-func (s *Store) consumeEnrollment(ctx context.Context, tx *sql.Tx, enrollment resource.Enrollment, requestID, agentID string, now time.Time) (consumedEnrollment, error) {
-	if enrollment.Shared {
-		return consumedEnrollment{details: map[string]string{"enrollment": "shared_token"}}, nil
-	}
-	if enrollment.TokenHash == "" {
-		return consumedEnrollment{}, resource.ErrEnrollmentRejected
-	}
-	token, err := scanToken(tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+enrollmentColumns+` FROM agent_enrollment_tokens
-		WHERE token_hash = ? AND workspace_id = ?`), enrollment.TokenHash, domain.DefaultWorkspaceID))
-	if errors.Is(err, sql.ErrNoRows) {
-		return consumedEnrollment{}, resource.ErrEnrollmentRejected
-	}
-	if err != nil {
-		return consumedEnrollment{}, fmt.Errorf("read enrollment token: %w", err)
-	}
-	if !token.Usable(now) || !token.Matches(enrollment.Hostname) {
-		return consumedEnrollment{}, resource.ErrEnrollmentRejected
-	}
-	result, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agent_enrollment_tokens SET used_at = ?, used_request_id = ?, used_by_agent = ?
-		WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL`), sqldialect.Time(now), requestID, agentID, token.ID)
-	if err != nil {
-		return consumedEnrollment{}, fmt.Errorf("consume enrollment token: %w", err)
-	}
-	if err := sqldialect.RowsAffected(result, resource.ErrEnrollmentRejected); err != nil {
-		return consumedEnrollment{}, err
-	}
-	details := map[string]string{"enrollment": "token", "token_id": token.ID}
-	if token.HostID != "" {
-		details["host_id"] = token.HostID
-	}
-	consumed := consumedEnrollment{details: details, tokenID: token.ID, hostID: token.HostID}
-	if consumed.hostID == "" {
-		return consumed, nil
-	}
-	// The Host is kept before the agent and its binding are written: a deletion
-	// holds the Host and then takes its binding.
-	query := `SELECT workspace_id FROM managed_hosts WHERE id = ?`
-	if s.dialect == sqldialect.PostgreSQL {
-		query += ` FOR KEY SHARE`
-	}
-	err = tx.QueryRowContext(ctx, s.dialect.Bind(query), consumed.hostID).Scan(&consumed.workspaceID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return consumedEnrollment{}, resource.ErrEnrollmentRejected // the host was deleted after the token was issued
-	}
-	if err != nil {
-		return consumedEnrollment{}, fmt.Errorf("read host to bind: %w", err)
-	}
-	return consumed, nil
-}
-
 // bindHost binds the agent to the managed host its token names, replacing
 // any earlier binding of that host or that agent (a replaced machine).
 func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrollment, agentID string, now time.Time) error {
-	if consumed.hostID == "" {
+	if consumed.hostID == "" || consumed.bound {
 		return nil
 	}
 	ended, err := hosts.EndAgentIdentities(ctx, tx, s.dialect, consumed.hostID, agentID, now)

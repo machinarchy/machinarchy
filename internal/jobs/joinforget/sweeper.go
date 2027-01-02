@@ -6,7 +6,8 @@
 // often hosts are probed. Only time in which Machinarchy was running and asking
 // counts: a pass adds the time since the one before, and only for a host that
 // gives no answer now. A pause longer than maxGap adds nothing, so a server that was off
-// for a week forgets nobody when it starts.
+// for a week forgets nobody when it starts. An agent is silent from when it last
+// came in, so one that is away at each pass but came in between is not gone.
 package joinforget
 
 import (
@@ -74,6 +75,8 @@ type Sweeper struct {
 	held      prometheus.Counter
 	failures  prometheus.Counter
 	panics    *telemetry.JobPanics
+	// agentsBack is when agents had time to come back after a start.
+	agentsBack time.Time
 }
 
 // New builds a Sweeper. registerer and logger may be nil.
@@ -91,13 +94,17 @@ func New(stores Stores, checker Checker, registerer prometheus.Registerer, logge
 		forgotten: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "join_hosts_forgotten_total",
 			Help: "Hosts removed because they did not answer for as long as their join token allows."}),
 		held: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "join_forget_held_total",
-			Help: "Passes that counted no silence because no SSH host answered or most watched hosts were silent: a network may be down."}),
+			Help: "Passes that counted no silence because no other host reached the same way answered or most watched hosts were silent: a network may be down."}),
 		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "join_forget_failures_total",
 			Help: "Passes over the joined hosts that failed and will be repeated."}),
 		panics: telemetry.NewJobPanics(registerer, logger, "join-forget")}
 	telemetry.MustRegister(registerer, s.forgotten, s.held, s.failures)
 	return s, nil
 }
+
+// WaitForAgents keeps agents from being counted as silent before until: after
+// a start they need a moment to come back.
+func (s *Sweeper) WaitForAgents(until time.Time) { s.agentsBack = until }
 
 // Start runs until ctx ends. A failed pass is logged and repeated.
 func (s *Sweeper) Start(ctx context.Context) error {
@@ -121,7 +128,7 @@ func (s *Sweeper) Start(ctx context.Context) error {
 // their turn.
 func (s *Sweeper) At(ctx context.Context, now time.Time) error {
 	ctx = domain.WithAuditActor(ctx, domain.AuditActor{Source: "join"})
-	p := &pass{sweeper: s, now: now, network: map[domain.WorkspaceID]bool{}}
+	p := &pass{sweeper: s, now: now, network: map[way]bool{}}
 	failed := p.ask(ctx)
 	for _, w := range p.watched {
 		if err := p.look(ctx, w); err != nil {
@@ -130,7 +137,7 @@ func (s *Sweeper) At(ctx context.Context, now time.Time) error {
 	}
 	if p.held {
 		s.held.Inc()
-		s.logger.Warn("no SSH host answers, or most watched hosts are silent: none of them is counted or removed; check the network, or remove gone hosts yourself")
+		s.logger.Warn("no other host reached the same way (over SSH, or by its agent) answers, or most watched hosts are silent: none of them is counted or removed; check the network, or remove gone hosts yourself")
 	}
 	return failed
 }
@@ -140,18 +147,27 @@ type pass struct {
 	sweeper *Sweeper
 	now     time.Time
 	watched []*watched
-	// network keeps whether an SSH host of the workspace answers.
-	network map[domain.WorkspaceID]bool
+	// network keeps whether another host of the workspace answers the same way.
+	network map[way]bool
 	held    bool
+}
+
+// way is how the hosts of a workspace are reached. An SSH host is dialed and an
+// agent calls in, so that one of them answers says nothing about the other.
+type way struct {
+	workspaceID domain.WorkspaceID
+	agent       bool
 }
 
 // watched is a host that may be forgotten and what it just answered.
 type watched struct {
-	joined   resource.JoinedHost
-	host     *resource.Host
-	answer   resource.ProbeAnswer
-	calledIn bool
+	joined  resource.JoinedHost
+	host    *resource.Host
+	answer  resource.ProbeAnswer
+	byAgent bool
 }
+
+func (w *watched) way() way { return way{w.joined.WorkspaceID, w.byAgent} }
 
 // ask reads every watched host and checks it.
 func (p *pass) ask(ctx context.Context) error {
@@ -186,7 +202,7 @@ func (p *pass) ask(ctx context.Context) error {
 		go func() {
 			defer func() { <-slots; wait.Done() }()
 			if err := s.panics.Catch(ctx, func(ctx context.Context) (err error) {
-				w.answer, w.calledIn, err = s.check(ctx, w.host)
+				w.answer, w.byAgent, err = s.check(ctx, w.host, p.now)
 				return err
 			}); err != nil {
 				mu.Lock()
@@ -199,9 +215,9 @@ func (p *pass) ask(ctx context.Context) error {
 	return failed
 }
 
-// check asks the host now; nothing it finds is stored. calledIn says that an
-// agent answered, which called in itself.
-func (s *Sweeper) check(ctx context.Context, host *resource.Host) (resource.ProbeAnswer, bool, error) {
+// check asks the host now; nothing it finds is stored. The second result says
+// that the host has an agent, which calls in itself.
+func (s *Sweeper) check(ctx context.Context, host *resource.Host, now time.Time) (resource.ProbeAnswer, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	// The checker may write to what it reads; the revision to delete stays.
@@ -210,46 +226,54 @@ func (s *Sweeper) check(ctx context.Context, host *resource.Host) (resource.Prob
 	if err != nil {
 		return resource.ProbeSaysNothing, false, err
 	}
-	return resource.AnswerOf(found.Conditions), calledIn(found.Conditions), nil
+	answer, agent := resource.AnswerOf(found.Conditions), byAgent(found.Conditions)
+	if agent && answer == resource.ProbeUnanswered && now.Before(s.agentsBack) {
+		answer = resource.ProbeSaysNothing
+	}
+	return answer, agent, nil
 }
 
 // look counts what one host answered and removes it when it has been silent for
 // too long.
 func (p *pass) look(ctx context.Context, w *watched) error {
 	s, joined := p.sweeper, w.joined
-	unanswered := joined.Unanswered
+	unanswered, since := joined.Unanswered, joined.CheckedAt
+	if since != nil && joined.AgentSeenAt != nil && joined.AgentSeenAt.After(*since) {
+		unanswered, since = 0, joined.AgentSeenAt
+	}
 	switch w.answer {
 	case resource.ProbeAnswered:
 		unanswered = 0
 	case resource.ProbeUnanswered:
-		up, err := p.networkUp(ctx, joined.WorkspaceID)
+		up, err := p.networkUp(ctx, w.way())
 		if err != nil {
 			return err
 		}
-		if !up || p.mostSilent(joined.WorkspaceID) {
+		if !up || p.mostSilent(w.way()) {
 			p.held = true
 			break
 		}
-		if joined.CheckedAt != nil {
-			if since := p.now.Sub(*joined.CheckedAt); since > 0 && since <= maxGap {
-				unanswered += since
+		if since != nil {
+			if gap := p.now.Sub(*since); gap > 0 && gap <= maxGap {
+				unanswered += gap
 			}
 		}
 		if unanswered >= joined.ForgetAfter {
 			joined.Unanswered = unanswered
-			return s.forget(ctx, joined, w.host)
+			return s.forget(ctx, joined, w.host, p.now)
 		}
 	case resource.ProbeSaysNothing:
 	}
 	return s.stores.Joined.RecordJoinHostCheck(ctx, joined, unanswered, p.now)
 }
 
-// mostSilent reports whether so much of the workspace's watched hosts is silent
-// that part of a network may be down.
-func (p *pass) mostSilent(workspaceID domain.WorkspaceID) bool {
+// mostSilent reports whether so many of the hosts watched this way are silent
+// that part of a network may be down. One whose check says nothing is no sign
+// that the network is up.
+func (p *pass) mostSilent(by way) bool {
 	all, silent := 0, 0
 	for _, w := range p.watched {
-		if w.joined.WorkspaceID != workspaceID {
+		if w.way() != by || w.answer == resource.ProbeSaysNothing {
 			continue
 		}
 		all++
@@ -260,51 +284,51 @@ func (p *pass) mostSilent(workspaceID domain.WorkspaceID) bool {
 	return silent >= manySilent && silent*2 > all
 }
 
-// networkUp reports whether an SSH host answers now. Without one, the silence
-// of the others may be the fault of this server's own network. An agent calls
-// in itself, so it shows nothing about that.
-func (p *pass) networkUp(ctx context.Context, workspaceID domain.WorkspaceID) (bool, error) {
-	if up, known := p.network[workspaceID]; known {
+// networkUp reports whether a host answers now that is reached the same way.
+// Without one, the silence of the others may be the fault of this server: of
+// its own network, or of the gateway that agents call.
+func (p *pass) networkUp(ctx context.Context, by way) (bool, error) {
+	if up, known := p.network[by]; known {
 		return up, nil
 	}
 	seen := map[resource.ID]bool{}
 	for _, w := range p.watched {
-		if w.joined.WorkspaceID != workspaceID {
+		if w.way() != by {
 			continue
 		}
 		seen[w.joined.HostID] = true
-		if w.answer == resource.ProbeAnswered && !w.calledIn {
-			p.network[workspaceID] = true
+		if w.answer == resource.ProbeAnswered {
+			p.network[by] = true
 			return true, nil
 		}
 	}
-	up, err := p.askWitnesses(ctx, workspaceID, seen)
+	up, err := p.askWitnesses(ctx, by, seen)
 	if err == nil {
-		p.network[workspaceID] = up
+		p.network[by] = up
 	}
 	return up, err
 }
 
-// askWitnesses checks a few hosts that answered their last probe and are not
+// askWitnesses checks a few hosts reached this way that answered their last probe and are not
 // among seen. The stored probe only chooses whom to ask.
-func (p *pass) askWitnesses(ctx context.Context, workspaceID domain.WorkspaceID, seen map[resource.ID]bool) (bool, error) {
+func (p *pass) askWitnesses(ctx context.Context, by way, seen map[resource.ID]bool) (bool, error) {
 	asked := 0
 	for after := resource.ID(""); ; {
-		hosts, err := p.sweeper.stores.Hosts.ListHosts(ctx, resource.HostListFilter{WorkspaceID: workspaceID, After: after, Limit: resource.MaxPageSize})
+		hosts, err := p.sweeper.stores.Hosts.ListHosts(ctx, resource.HostListFilter{WorkspaceID: by.workspaceID, After: after, Limit: resource.MaxPageSize})
 		if err != nil {
 			return false, err
 		}
 		for i := range hosts {
 			host := &hosts[i]
 			after = host.Metadata.ID
-			if seen[host.Metadata.ID] || resource.AnswerOf(host.Status.Conditions) != resource.ProbeAnswered || calledIn(host.Status.Conditions) {
+			if seen[host.Metadata.ID] || resource.AnswerOf(host.Status.Conditions) != resource.ProbeAnswered || byAgent(host.Status.Conditions) != by.agent {
 				continue
 			}
-			answer, agent, err := p.sweeper.check(ctx, host)
+			answer, agent, err := p.sweeper.check(ctx, host, p.now)
 			if err != nil {
 				return false, err
 			}
-			if answer == resource.ProbeAnswered && !agent {
+			if answer == resource.ProbeAnswered && agent == by.agent {
 				return true, nil
 			}
 			if asked++; asked == witnesses {
@@ -317,16 +341,29 @@ func (p *pass) askWitnesses(ctx context.Context, workspaceID domain.WorkspaceID,
 	}
 }
 
-func calledIn(conditions []resource.Condition) bool {
+// agentReasons are those of a host whose agent was looked at.
+var agentReasons = []string{"AgentConnected", "AgentOnTwoMachines", "AgentClockWrong", "AgentDisconnected"}
+
+func byAgent(conditions []resource.Condition) bool {
 	return slices.ContainsFunc(conditions, func(c resource.Condition) bool {
-		return c.Type == "Reachable" && c.Reason == "AgentConnected"
+		return c.Type == "Reachable" && slices.Contains(agentReasons, c.Reason)
 	})
 }
 
+// errCameBack ends the removal of a host whose agent came in since it was read.
+var errCameBack = errors.New("the agent came back")
+
 // forget removes the host as it was read: one that answered since has another
-// revision and stays.
-func (s *Sweeper) forget(ctx context.Context, joined resource.JoinedHost, host *resource.Host) error {
+// revision and stays, and so does one whose agent came in since.
+func (s *Sweeper) forget(ctx context.Context, joined resource.JoinedHost, host *resource.Host, now time.Time) error {
 	err := s.stores.InOneStep(ctx, "forget silent host", func(ctx context.Context) error {
+		// The removal ends the agent's identity for good (ADR-134 §5), and a
+		// renewal leaves the revision of the host as it is.
+		if back, err := s.stores.Joined.AgentCameBack(ctx, joined, now); err != nil {
+			return err
+		} else if back {
+			return errCameBack
+		}
 		// The host is locked before the audit trail, as every change of a
 		// host does, or two of them could wait for each other.
 		if err := s.stores.Hosts.DeleteHost(ctx, joined.WorkspaceID, joined.HostID, host.Metadata.Revision); err != nil {
@@ -335,7 +372,7 @@ func (s *Sweeper) forget(ctx context.Context, joined resource.JoinedHost, host *
 		return s.stores.Joined.RecordForgottenHost(ctx, joined, host.Metadata.Name)
 	})
 	switch {
-	case errors.Is(err, resource.ErrConflict), errors.Is(err, resource.ErrHostNotFound):
+	case errors.Is(err, errCameBack), errors.Is(err, resource.ErrConflict), errors.Is(err, resource.ErrHostNotFound):
 		return nil
 	case errors.Is(err, resource.ErrHostHasRuns):
 		s.logger.Info("a silent host stays while it has unfinished runs", "host", host.Metadata.Name)

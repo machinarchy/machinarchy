@@ -2,6 +2,43 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-02 — Only a tag keeps a joined server out of a rule by name
+
+- **Fixed (docs):** the advice of the entry below, to name an environment or a tag beside a name, was too weak. A token for web servers in `prod` still reaches `environment=prod,name=db-*`, and the CLI adds only the environment by itself. The docs now say to select by a tag.
+- They also name two limits: an import file that lists the name of a joined server gives it the tags of the file, and limiting selection by name is planned (phase 168), not built.
+- Affected: `docs/user/join.md`, `docs/operator/threat-model.md`, ADR-129 §3 and its open question.
+
+Checks: read in the code (`internal/cli/target/target.go`, `internal/service/managed_import_hosts.go`), not tried. Docs tests pass. Not run: everything else, no code changed.
+
+## 2027-01-02 — Fixes after the security review of 158.5a
+
+- **Fixed:** `--forget-after` removed an agent that was alive, and its key never got in again: one that came in between the passes but was away at each, and one that came back while a pass was busy. Silence now starts when the agent was last seen, and its last sight and lease are read again, locked, in the transaction that removes the host.
+- **Fixed:** hosts whose check says nothing (`AgentNotEnrolled`) no longer count when the job asks whether most watched hosts are silent. Three of them beside three silent SSH hosts let it remove these during a network fault.
+- **Fixed:** on PostgreSQL an agent whose request arrived twice at once on the last free place of a token got a final refusal, although it had a host. The registration now runs once more in a new transaction before it refuses, and the refusal is not counted.
+- **Fixed (docs):** the threat model and ADR-129 said that only tags decide what a joined server receives. Rules that select by name or by `facts.` reach it too, over SSH and with an agent, and a machine chooses both. Such a rule should also name an environment or a tag. Whether to restrict this is an open question for the owner. The known limit of a change in the same instant now names the access entry.
+- Affected: `internal/jobs/joinforget`, `internal/store/agents/join_tokens.go`, `internal/service/join_agent.go`, `internal/domain/resource/join.go`, `docs/operator/threat-model.md`, `docs/operator/agents.md`, `docs/user/join.md`, ADR-129.
+
+Checks: each new test failed first, on SQLite and PostgreSQL 16 (the repeated request only on PostgreSQL). Lint and `make fmt` pass. With the race detector the tests of the touched packages pass on SQLite, and the forget and agent join tests on PostgreSQL; there all tests of store, bootstrap, service and jobs pass without it. Not run: the whole suite, a real agent process, e2e, HA.
+
+## 2027-01-01 — Agents join with a join token (server half, roadmap 158.5a)
+
+- **Added:** a join token may name an access entry for agents. An agent that registers with it becomes a host with the environment, tags and entry of the token; host, agent, binding and audit events come in one transaction, and the limit holds for agents that join at once. Agents of today need no change.
+- Every refusal (full, over, revoked, maker no longer an owner, environment protected since, a token for SSH) is the answer for a wrong token. The same key with the same token gets its own host again. A token moves no host that came in another way.
+- **Migration 69:** a token keeps whether it is for SSH or for agents (`connectorKind` in the API), so a later edit of its access entry does not turn it over. Tokens made before are for SSH.
+- `--forget-after` also counts agents without a live lease, and asks for a witness that is reached the same way: another agent for an agent, an SSH host for an SSH host.
+- `hosts join-tokens create` with an entry for agents prints only the token. **Not built yet:** the start script for agents and the installer that takes a join token (158.5b, 158.5).
+- Affected: `internal/service/join_agent.go`, `internal/store/agents`, `internal/agentgateway`, `internal/jobs/joinforget`, `internal/cli/commands/hosts/jointokens.go`, docs and API docs.
+
+Checks: each new test failed first. The full suite with the race detector passes on SQLite; its one failure, the size of `agents.go`, is fixed by moving the enrolment code to its own file, after which the tests of `internal`, `internal/store`, `internal/agentgateway` and the join tests were run again. The store tests and, with the race detector, the join tests pass on PostgreSQL 16. Lint, `make api-docs` and `make api-compat` (against 0.67.0) pass. Not run: a real agent process, e2e with agent and root executor, HA. The security review in a fresh session is open.
+
+## 2027-01-01 — The docs name the release of each change
+
+- **Fixed (docs):** 41 rows of the upgrade notes still said "next after" an older release, back to 0.48.0. Each now names the release that brought the change, found from Git tags; one note was written later than its change (migration 56, released in 0.56.0). Two rows moved, because the list goes from new to old. No other text in them changed.
+- "What comes next" says that the pages for rights and files are in 0.66.0 and the agent with one paste in 0.67.0. The design notes name 125.7 for what a reader will see, because ADR-139 is accepted.
+- Affected: `docs/operator/upgrade-notes.md`, `docs/product/next.md`, `docs/design/README.md`.
+
+Checks: docs tests and `make fmt-check` pass; a comparison shows that the rows differ only in the release and the order. Not run: everything else, no code changed.
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.

@@ -79,7 +79,7 @@ func (s *JoinTokenService) Join(ctx context.Context, request JoinRequest) (*Join
 		return nil, err
 	}
 	defer release()
-	if !token.Usable(time.Now()) {
+	if !token.Usable(time.Now()) || token.Connector != resource.ConnectorSSH {
 		return nil, s.rejectJoin(ctx, address, token)
 	}
 	if allowed, err := s.stillAllowed(ctx, *token); err != nil {
@@ -357,7 +357,7 @@ func (s *JoinTokenService) writeJoin(ctx context.Context, tokenID, name string, 
 	if err := s.joinHosts.CreateHost(ctx, host); err != nil {
 		return nil, err
 	}
-	if err := s.tokens.AddJoinHost(ctx, *token, *host, keys, address, replaced); err != nil {
+	if err := s.tokens.AddJoinHost(ctx, *token, *host, resource.JoinArrival{HostKeys: keys, Address: address.String(), Replaced: replaced}); err != nil {
 		return nil, err
 	}
 	return &Joined{HostID: host.Metadata.ID, Name: free, Created: true}, nil
@@ -398,7 +398,8 @@ func (s *JoinTokenService) usableEntry(ctx context.Context, token resource.JoinT
 		return err
 	}
 	spec := revision.Spec
-	if !spec.Enabled || spec.Connector != resource.ConnectorSSH || spec.Authentication != resource.AuthenticationPrivateKey {
+	if !spec.Enabled || spec.Connector != token.Connector ||
+		spec.Connector == resource.ConnectorSSH && spec.Authentication != resource.AuthenticationPrivateKey {
 		return resource.ErrJoinEntryUnusable
 	}
 	return nil

@@ -36,8 +36,16 @@ func joinTokenServer(t *testing.T, deleted *[]string) *apiServer {
 		case "GET /api/v1/environments":
 			write(w, 200, `[{"id":1,"name":"default"},{"id":2,"name":"prod","protected":true}]`)
 		case "GET /api/v1/managed/access-profiles":
-			write(w, 200, `{"items":[{"id":"prof-1","name":"deploy","currentRevision":1}]}`)
+			write(w, 200, `{"items":[{"id":"prof-1","name":"deploy","currentRevision":1},{"id":"prof-2","name":"agents","currentRevision":1}]}`)
 		case "POST /api/v1/agents/join-tokens":
+			var body struct {
+				AccessProfileID string `json:"accessProfileId"`
+			}
+			if _ = json.NewDecoder(r.Body).Decode(&body); body.AccessProfileID == "prof-2" {
+				write(w, 201, `{"id":"join-2","name":"web","environmentId":1,"labels":{},"accessProfileId":"prof-2","connectorKind":"agent","maxHosts":3,"hosts":0,
+					"expiresAt":"2099-01-01T00:00:00Z","token":"maj_SECRET","username":"","publicKey":"","reaches":[]}`)
+				return
+			}
 			write(w, 201, `{"id":"join-1","name":"web","environmentId":1,"labels":{"tier":"web"},"accessProfileId":"prof-1","maxHosts":20,"hosts":0,
 				"expiresAt":"2099-01-01T00:00:00Z","token":"maj_SECRET","username":"deploy","publicKey":"ssh-ed25519 AAAAKEY it's a comment",
 				"reaches":[{"kind":"assignment","name":"motd","hosts":3,"maxTargets":10},{"kind":"schedule","name":"nightly","hosts":0,"maxTargets":50}]}`)
@@ -85,6 +93,23 @@ func TestHostsJoinTokensCreatePrintsTheStartScript(t *testing.T) {
 	// Only the assignment can be pushed past its limit.
 	if strings.Count(got.stderr, "Warning:") != 1 {
 		t.Errorf("warnings:\n%s", got.stderr)
+	}
+}
+
+// With an entry for agents the token alone is printed, never a start script
+// that would make an SSH login without a name.
+func TestHostsJoinTokensCreateForAgentsPrintsTheToken(t *testing.T) {
+	server := joinTokenServer(t, new([]string))
+	got := agentRun(t, server, false, "", "hosts", "join-tokens", "create", "web", "--access", "agents", "--max", "3", "--no-input")
+	if got.code != 0 || got.stdout != "maj_SECRET\n" {
+		t.Fatalf("create = %+v", got)
+	}
+	if strings.Contains(got.stderr, "maj_SECRET") || !strings.Contains(got.stderr, "MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE") || strings.Contains(got.stderr, "script") {
+		t.Errorf("stderr = %s", got.stderr)
+	}
+	got = agentRun(t, server, false, "", "hosts", "join-tokens", "create", "web", "--access", "agents", "--max", "3", "--no-input", "-o", "json")
+	if got.code != 0 || !strings.Contains(got.stdout, `"maj_SECRET"`) || strings.Contains(got.stdout, `"script"`) {
+		t.Errorf("json = %+v", got)
 	}
 }
 
