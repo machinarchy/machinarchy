@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2027-01-02 — Seven branches combined and tested together
+
+- Agents join with a join token (158.5a, migration 69), a reader asks for a run (125.7, migration 70), the warning before typed text is lost and the line without a connection (137.3 in part, 137.4), and the decisions ADR-127, 138 and 140 to 143. The entries below describe each.
+- Resolved by hand: the upgrade notes, the ADR index, `newestMigration` (70) and the three lines under **What's new**. ADR-066, 111, 112 and 131 now say that ADR-139 is built.
+- Still open: the guard for unsaved text in the Run window (137.3).
+
+Checks on the combined code: all Go packages with the race detector on SQLite; `internal/store`, `internal/bootstrap`, `internal/service`, `internal/jobs` and `internal/agentgateway` on PostgreSQL 16; the short HA test with agent 0.16.0; type check, build and 699 web tests (three failed in a first run on a busy machine and passed in the second); lint, `make fmt-check`, `make api-docs`, `make api-compat` against 0.67.0. Not run: the long HA scenarios, `make security`, the end-to-end test, a real agent that joins with a token.
+
 ## 2027-01-02 — Only a tag keeps a joined server out of a rule by name
 
 - **Fixed (docs):** the advice of the entry below, to name an environment or a tag beside a name, was too weak. A token for web servers in `prod` still reaches `environment=prod,name=db-*`, and the CLI adds only the environment by itself. The docs now say to select by a tag.
