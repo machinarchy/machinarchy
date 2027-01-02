@@ -141,6 +141,20 @@ func Rights() []RightsLine {
 	}
 }
 
+// RightsShown is the list for people. With runRequests, where the server lets
+// people ask an owner for a command (ADR-139), it says so after what everybody
+// may do. The line has no route of its own: a submission needs the role
+// operator, or asks.
+func RightsShown(runRequests bool) []RightsLine {
+	lines := Rights()
+	if !runRequests {
+		return lines
+	}
+	end := slices.IndexFunc(lines, func(line RightsLine) bool { return line.Needs != RoleReader })
+	return slices.Insert(lines, end, RightsLine{Needs: RoleReader, Where: RightsInWorkspace,
+		Text: "Ask an owner to run a command, and see whether it worked; an API token cannot ask"})
+}
+
 var routeParameter = regexp.MustCompile(`(:[A-Za-z]+|\{[A-Za-z]+\})`)
 
 // routeKey is a route without the names of its parameters, so that the router's

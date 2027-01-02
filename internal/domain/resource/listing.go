@@ -93,6 +93,9 @@ type OperationSummary struct {
 	// members, and for that person.
 	CreatedByName string `json:"createdByName,omitempty"`
 
+	// Requested says that the author had no right to run it and asked an owner.
+	Requested bool `json:"requested,omitempty"`
+
 	// Command is the title before anyone asked who reads it.
 	Command string `json:"-"`
 	// CreatedByUsername is the name before anyone asked who reads it.

@@ -31,7 +31,9 @@ func nameOperation(principal domain.Principal, summary *resource.OperationSummar
 		// A Host that is gone reads as environment 0: the workspace role's.
 		shown = len(summary.HostEnvironments) > 0 && mayReadOutput(principal, summary.HostEnvironments)
 	}
-	if shown {
+	// Whoever asked an owner for it reads what they asked for.
+	asked := summary.Requested && principal.APITokenID == 0 && summary.CreatedBy.APITokenID == 0 && summary.CreatedBy.UserID == principal.UserID
+	if shown || asked {
 		summary.Title = summary.Command
 	} else {
 		summary.TitleHidden = summary.Command != ""

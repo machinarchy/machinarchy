@@ -28,6 +28,9 @@ type TaskRequest struct {
 	// AskApproval holds the run for a second person though no rule asks. A
 	// schedule never sets it.
 	AskApproval bool `json:"askApproval,omitempty"`
+	// mayAsk lets the right to run be missing for a host. Only SubmitOperation
+	// sets it, so that nothing else that starts runs can ask.
+	mayAsk bool
 	// leftOut is what the rule's resolution left out.
 	leftOut []resource.LeftOutHost
 }
@@ -106,8 +109,8 @@ type idempotency struct {
 // otherwise. A failed submit does not use the key up.
 func (s *OperationService) SubmitIdempotent(ctx context.Context, principal domain.Principal, key string, request SubmitRequest,
 	submit func(context.Context) (*resource.Operation, error)) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
-		return nil, domain.ErrPermissionDenied
+	if err := s.builder.rules.MaySubmit(principal, request.TaskRequest, request.Template != nil); err != nil {
+		return nil, err
 	}
 	if err := validIdempotencyKey(key); err != nil {
 		return nil, err

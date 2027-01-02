@@ -75,13 +75,13 @@ func reachedByAgent(ctx context.Context, profiles resource.AccessProfileReposito
 // ruleHostsSkipping is ruleHosts for a program whose caller asked to leave out
 // the hosts that cannot run it. The caller must name the preview it saw, which
 // covers what runs and what does not.
-func (s *targetResolver) ruleHostsSkipping(ctx context.Context, profiles resource.AccessProfileRepository, principal domain.Principal,
+func (s *targetResolver) ruleHostsSkipping(ctx context.Context, profiles resource.AccessProfileRepository, caller *targetCaller,
 	rule domain.TargetRule, expectTargetsHash string) ([]resource.ID, []resource.LeftOutHost, error) {
 	if expectTargetsHash == "" {
 		return nil, nil, fmt.Errorf("%w: skipUnsupported needs expectTargetsHash from a preview of the task, which names the hosts left out", domain.ErrInvalidInput)
 	}
-	set, err := s.ruleSet(ctx, principal, rule, expectTargetsHash, func(set *resource.HostTargetSet) error {
-		return leaveOutHosts(ctx, profiles, principal.WorkspaceID, set)
+	set, err := s.ruleSet(ctx, caller, rule, expectTargetsHash, func(set *resource.HostTargetSet) error {
+		return leaveOutHosts(ctx, profiles, caller.principal.WorkspaceID, set)
 	})
 	if err != nil {
 		return nil, nil, err

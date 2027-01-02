@@ -143,6 +143,7 @@ type OperationService struct {
 	targets      *targetResolver
 	builder      *operationBuilder
 	applyService *ConfigApplyService
+	actors       *actorDirectory
 	operations   resource.ApplicationOperationStore
 	followed     followedRuns
 }
@@ -414,6 +415,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.OperationService.targets = s.targetResolver
 	s.OperationService.builder = s.operationBuilder
 	s.OperationService.applyService = s.ConfigApplyService
+	s.OperationService.actors = s.actorDirectory
 	s.ScheduleService.rules = s.runRules
 	s.ScheduleService.targets = s.targetResolver
 	s.ScheduleService.builder = s.operationBuilder

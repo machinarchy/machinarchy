@@ -142,6 +142,9 @@ func groups(local bool) []group {
 			q.setting("A run on more hosts than this waits for approval (0 for never)", "RUN_APPROVAL_MIN_TARGETS", "0")
 			q.setting("Programs that always wait for approval, separated by commas (- for none)", "RUN_APPROVAL_PROGRAMS", "-")
 			q.setting("How long an approval may take", "RUN_APPROVAL_TTL", "1h")
+			if q.yes("May people who may only look ask an owner to run a command?", false) {
+				q.set("RUN_REQUESTS_ENABLED", "true", "")
+			}
 		}},
 		{"Database", "SQLite, on a volume of this computer", (*questions).database},
 		{"Agents", agents, (*questions).agents},

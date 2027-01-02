@@ -17,6 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/store/resources/core"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+	"github.com/machinarchy/machinarchy/internal/store/txn"
 )
 
 // Store implements domain.UserStore, AccessStore, EnvironmentStore and
@@ -29,6 +30,17 @@ type Store struct {
 	cipher *core.DataCipher
 
 	tokenUses tokenUses
+
+	// endWaiting ends what a removed member started that still waits for
+	// approval. Without it no member can be removed.
+	endWaiting func(ctx context.Context, workspaceID domain.WorkspaceID, userID int, now time.Time) error
+}
+
+// EndWaitingWith sets what ends the waiting work of a removed member. It is
+// called inside the transaction of the removal and has to join it. Call it before
+// the store is used.
+func (s *Store) EndWaitingWith(end func(ctx context.Context, workspaceID domain.WorkspaceID, userID int, now time.Time) error) {
+	s.endWaiting = end
 }
 
 // SealWith sets the cipher for the keys of second factors. Call it before the
@@ -227,21 +239,26 @@ func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domai
 
 // RemoveWorkspaceMember deletes a membership and, through the foreign key, the
 // member's API tokens, together with their unused invitations and activation
-// tokens. The account row stays (see member_release.go). Removing the last owner fails with domain.ErrLastOwner;
+// tokens, and ends what they started that waits for approval. The account row
+// stays (see member_release.go). Removing the last owner fails with domain.ErrLastOwner;
 // the check and the delete are one statement.
 func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.WorkspaceID, userID int) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin remove member transaction: %w", err)
+	if s.endWaiting == nil {
+		return errors.New("remove workspace member: the account store cannot end the work of a member")
 	}
-	defer sqldialect.Rollback(tx, s.logger, "remove member")
+	return txn.Run(ctx, s.db, s.logger, "remove member", func(ctx context.Context, tx *sql.Tx) error {
+		return s.removeMember(ctx, tx, workspaceID, userID)
+	})
+}
+
+func (s *Store) removeMember(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, userID int) error {
 	// Same per-workspace lock as role changes: a removal and a demotion
 	// must not both see another owner.
 	if err := core.LockMembers(ctx, tx, s.dialect, workspaceID); err != nil {
 		return err
 	}
 	var previous string
-	err = tx.QueryRowContext(ctx, s.bind(`SELECT role FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?`),
+	err := tx.QueryRowContext(ctx, s.bind(`SELECT role FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?`),
 		workspaceID, userID).Scan(&previous)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.ErrUserNotFound
@@ -275,17 +292,15 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.Wo
 			return err
 		}
 	}
-	if err := s.appendAudit(ctx, tx, domain.AuditEvent{
+	// Nobody is left to answer for it, so no owner can approve it any more.
+	if err := s.endWaiting(ctx, workspaceID, userID, time.Now()); err != nil {
+		return err
+	}
+	return s.appendAudit(ctx, tx, domain.AuditEvent{
 		WorkspaceID: workspaceID, Action: domain.AuditMemberRemoved,
 		TargetType: domain.AuditTargetUser, TargetID: fmt.Sprint(userID),
 		Details: map[string]string{"previous_role": previous},
-	}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit remove member transaction: %w", err)
-	}
-	return nil
+	})
 }
 
 // ListWorkspaceMembers lists up to domain.MaxWorkspaceMembers members.

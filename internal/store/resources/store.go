@@ -12,6 +12,7 @@ import (
 	"context"
 	"database/sql"
 	"log/slog"
+	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -85,6 +86,17 @@ func New(db *sql.DB, dialect sqldialect.Dialect, cipher *DataCipher, logger *slo
 	}
 	ops := operations.New(c)
 	return &Store{Core: c, HostStore: hosts.New(c), OperationStore: ops, ConfigStore: configs.New(c, ops)}, nil
+}
+
+// EndWaitingOf ends what a user started that waits for approval and of which
+// nothing has run. Called inside the transaction that removes the member, it is
+// part of it.
+func (s *Store) EndWaitingOf(ctx context.Context, workspaceID domain.WorkspaceID, userID int, now time.Time) error {
+	// What owns Operations comes first, as everywhere (core.InTx).
+	if err := s.AbortWaitingOf(ctx, workspaceID, userID, now); err != nil {
+		return err
+	}
+	return s.CancelWaitingOf(ctx, workspaceID, userID, now)
 }
 
 var (

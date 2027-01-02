@@ -415,9 +415,14 @@ func (s *AccessProfileService) RotateAccessProfileCredential(ctx context.Context
 // SubmitOperation creates an Operation of one task on the given hosts
 // (ADR-081).
 func (s *OperationService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
+	rules := s.builder.rules
+	if err := rules.MaySubmit(principal, request, false); err != nil {
+		return nil, err
+	}
+	request.mayAsk = rules.asksAnOwner(principal, request)
 	operation, err := s.builder.newOperation(ctx, principal, hostIDs, request)
 	if err != nil {
-		return nil, err
+		return nil, rules.notGranted(principal, request, false, err)
 	}
 	if err = s.linkRetry(ctx, principal, operation, request.RetryOf); err != nil {
 		return nil, err
@@ -425,34 +430,44 @@ func (s *OperationService) SubmitOperation(ctx context.Context, principal domain
 	if err = s.createOperation(ctx, operation); err != nil {
 		return nil, err
 	}
+	if operation.Requested {
+		return s.shownTo(ctx, principal, operation)
+	}
 	return operation, nil
 }
 
 // newOperation checks a submission and builds the Operation, held for
 // approval when the policy asks for it, without storing it.
 func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || (!request.mayAsk && !principal.AllowsSomewhere(domain.PermissionRunsExecute)) {
 		return nil, domain.ErrPermissionDenied
 	}
 	task, definition, err := checkTask(request.Task)
 	if err != nil {
 		return nil, err
 	}
-	if err = task.CheckPolicy(s.rules.policy()); err != nil {
+	if err = refusedCommand(principal, task.CheckPolicy(s.rules.policy())); err != nil {
 		return nil, err
 	}
 	if definition.OwnerOnly && !principal.Role.Allows(domain.PermissionRunsElevate) {
 		return nil, domain.ErrPermissionDenied
 	}
-	targets, err := s.operationTargetsFor(ctx, principal, hostIDs, definition.Connectors...)
+	caller := &targetCaller{principal: principal, asks: request.mayAsk}
+	targets, err := s.buildTargets(ctx, caller, principal.WorkspaceID, hostIDs, definition.Connectors)
 	if err != nil {
 		return nil, err
+	}
+	if len(caller.missing) > 0 {
+		if err = domain.CheckRunRequest(task.Argv()); err != nil {
+			return nil, err
+		}
 	}
 	operation, err := resource.NewOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
 		resource.OperationSpec{Targets: targets, LeftOut: request.leftOut, Task: task, Concurrency: request.Concurrency, Retry: request.Retry, Reason: request.Reason}, s.rules.now())
 	if err != nil {
 		return nil, err
 	}
+	operation.Requested, operation.RoleMissingIn = len(caller.missing) > 0, caller.missing
 	reasons := task.ApprovalReasons(s.rules.approval, len(targets))
 	if request.AskApproval {
 		approver, err := s.approvers.whoCanApprove(ctx, principal, s.rules.now().Add(s.rules.approvalTTL()))
@@ -605,13 +620,21 @@ func (s *HostService) GetHostPackages(ctx context.Context, principal domain.Prin
 // CancelOperation asks a run to stop. Whoever started it may, while they hold
 // runs:execute somewhere; anyone else needs it in the environment of every host
 // the run has now (ADR-112 §3). A caller without runs:execute in the workspace
-// role gets the run without arguments and output, as GetOperation does.
+// role gets the run without arguments and output, as GetOperation does. Whoever
+// asked an owner for the run may cancel it without any right to run (ADR-139 §7).
 func (s *OperationService) CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 {
+		return nil, domain.ErrPermissionDenied
+	}
+	runs := principal.AllowsSomewhere(domain.PermissionRunsExecute)
+	if !runs && principal.APITokenID != 0 {
 		return nil, domain.ErrPermissionDenied
 	}
 	for attempt := 0; attempt < 8; attempt++ {
 		op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
+		if !runs && (errors.Is(err, resource.ErrOperationNotFound) || err == nil && !ownRequest(principal, op)) {
+			return nil, domain.ErrPermissionDenied // the same answer, whether there is such a run or not
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -650,8 +673,9 @@ func (s *OperationService) shownTo(ctx context.Context, principal domain.Princip
 // ApproveOperation releases a run that waits for approval to the queue
 // (ADR-066). Only an owner other than the run's initiator may decide, or the
 // only owner with a fresh code (ADR-123 §6); the decision is audited with the
-// decider as actor.
-func (s *OperationService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
+// decider as actor. roleMissingIn names the environments of the reason "role"
+// that the owner was shown; see checkAuthor.
+func (s *OperationService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID, roleMissingIn ...string) (*resource.Operation, error) {
 	decided, err := s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
 		note, err := s.approvers.mayRelease(ctx, principal, now, resource.ErrSelfApproval, op.CreatedBy.UserID)
 		if err != nil {
@@ -660,6 +684,9 @@ func (s *OperationService) ApproveOperation(ctx context.Context, principal domai
 		// Preparing a host gives root on it: one confirmation covers few hosts.
 		if note != "" && op.Spec.Task.Name == resource.TaskExecutorPrepare && len(op.Spec.Targets) > resource.MaxPrepareHostsAlone {
 			return nil, resource.ErrPrepareNeedsApproval
+		}
+		if err := s.actors.checkAuthor(ctx, op, roleMissingIn, now); err != nil {
+			return nil, err
 		}
 		decision, err := s.applyService.checkApplyApproval(ctx, principal, op)
 		if err != nil {
@@ -725,6 +752,9 @@ func (s *OperationService) decideApproval(ctx context.Context, principal domain.
 		return nil, resource.ErrApprovalExpired
 	}
 	decision, err := decide(op, now)
+	if errors.Is(err, resource.ErrAuthorGone) {
+		return nil, cancelWithoutAuthor(ctx, s.operations, op, now)
+	}
 	if err != nil {
 		return nil, err
 	}

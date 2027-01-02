@@ -47,7 +47,9 @@ func TestTheOnlyOwnerConfirms(t *testing.T) {
 	}{
 		"own change":    {func(p *people) domain.Principal { return p.owner }, "confirmed by the only owner, who also asked for it"},
 		"a new account": {func(p *people) domain.Principal { return p.add(p.owner, "ben") }, " set up ben on "},
-		"own API token": {func(p *people) domain.Principal { who := tokenOf(p.owner); who.Role = domain.RoleOperator; return who }, "who also asked for it"},
+		"own API token": {func(p *people) domain.Principal {
+			return storedToken(p.t, &envFixture{managedFixture: p.managedFixture}, p.owner, "own", "")
+		}, "who also asked for it"},
 	}
 	for place, hold := range approvalPlaces {
 		for name, tc := range requesters {

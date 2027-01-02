@@ -10,6 +10,10 @@ import (
 
 func (s *OperationService) SubmitOperationForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,
 	expectTargetsHash string, request TaskRequest) (*resource.Operation, error) {
+	if err := s.builder.rules.MaySubmit(principal, request, false); err != nil {
+		return nil, err
+	}
+	caller := &targetCaller{principal: principal, asks: s.builder.rules.asksAnOwner(principal, request)}
 	var ids []resource.ID
 	var err error
 	if request.SkipUnsupported {
@@ -20,18 +24,21 @@ func (s *OperationService) SubmitOperationForRule(ctx context.Context, principal
 		if !definition.Command {
 			return nil, fmt.Errorf("%w: skipUnsupported is for programs", domain.ErrInvalidInput)
 		}
-		ids, request.leftOut, err = s.targets.ruleHostsSkipping(ctx, s.builder.profiles, principal, rule, expectTargetsHash)
+		ids, request.leftOut, err = s.targets.ruleHostsSkipping(ctx, s.builder.profiles, caller, rule, expectTargetsHash)
 	} else {
-		ids, err = s.targets.ruleHosts(ctx, principal, rule, expectTargetsHash)
+		var set *resource.HostTargetSet
+		if set, err = s.targets.ruleSet(ctx, caller, rule, expectTargetsHash, nil); err == nil {
+			ids = hostIDsOf(set.Matched)
+		}
 	}
 	if err != nil {
-		return nil, err
+		return nil, s.builder.rules.notGranted(principal, request, false, err)
 	}
 	return s.SubmitOperation(ctx, principal, ids, request)
 }
 
 func (s *targetResolver) ruleHosts(ctx context.Context, principal domain.Principal, rule domain.TargetRule, expectTargetsHash string) ([]resource.ID, error) {
-	set, err := s.ruleSet(ctx, principal, rule, expectTargetsHash, nil)
+	set, err := s.ruleSet(ctx, &targetCaller{principal: principal}, rule, expectTargetsHash, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -48,9 +55,10 @@ func hostIDsOf(hosts []resource.Host) []resource.ID {
 
 // ruleSet resolves a rule for a run. adjust, when given, changes the set after
 // the caller's rights were checked and before it is held to the expected hash.
-func (s *targetResolver) ruleSet(ctx context.Context, principal domain.Principal, rule domain.TargetRule, expectTargetsHash string,
+func (s *targetResolver) ruleSet(ctx context.Context, caller *targetCaller, rule domain.TargetRule, expectTargetsHash string,
 	adjust func(*resource.HostTargetSet) error) (*resource.HostTargetSet, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
+	principal := caller.principal
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || (!caller.asks && !principal.AllowsSomewhere(domain.PermissionRunsExecute)) {
 		return nil, domain.ErrPermissionDenied
 	}
 	set, err := s.resolveTargetsFor(ctx, principal, rule)
@@ -63,7 +71,7 @@ func (s *targetResolver) ruleSet(ctx context.Context, principal domain.Principal
 	for i, host := range set.Matched {
 		matchedEnvironments[i] = host.Metadata.EnvironmentID
 	}
-	if err = requireInEnvironments(ctx, s.environments, principal, domain.PermissionRunsExecute, matchedEnvironments...); err != nil {
+	if err = caller.requireRun(ctx, s.environments, matchedEnvironments); err != nil {
 		return nil, err
 	}
 	if adjust != nil {

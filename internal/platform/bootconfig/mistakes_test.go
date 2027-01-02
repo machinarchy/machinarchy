@@ -99,6 +99,7 @@ func TestAllTopicsAreRead(t *testing.T) {
 		"MACHINARCHY_RUN_APPROVAL_MIN_TARGETS":                       "201",
 		"MACHINARCHY_RUN_APPROVAL_PROGRAMS":                          "rm *",
 		"MACHINARCHY_RUN_APPROVAL_TTL":                               "1s",
+		"MACHINARCHY_RUN_REQUESTS_ENABLED":                           "maybe",
 		"MACHINARCHY_SSH_ALLOW_PRIVATE":                              "maybe",
 		"MACHINARCHY_SSH_ALLOW_LOOPBACK":                             "maybe",
 		"MACHINARCHY_SSH_ALLOWED_CIDRS":                              "10.0.0.0/99",

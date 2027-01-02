@@ -31,6 +31,7 @@ type Handler struct {
 	tokens         TokenLookup
 	ownerFactor    middleware.SecondFactorReader
 	environments   domain.EnvironmentStore
+	runApproval    domain.RunApprovalPolicy
 }
 
 // TokenLookup finds the API token a request was made with, for GET /me.
@@ -66,6 +67,9 @@ type MeResponse struct {
 	// SecondFactorSetupRequired says that this session can only set up a second
 	// factor: the server requires one of its owners.
 	SecondFactorSetupRequired bool `json:"secondFactorSetupRequired,omitempty"`
+	// RunRequests says that the caller can ask an owner for a command where they
+	// may not run it themselves (askApproval, ADR-139). Never for an API token.
+	RunRequests bool `json:"runRequests,omitempty"`
 }
 
 // NewHandler creates an authentication HTTP handler using the provided
@@ -80,6 +84,9 @@ func NewHandler(as domain.AuthService, secureCookie, signupEnabled bool, session
 // SetEnvironments gives the handler the names of the environments that a
 // member has a role in.
 func (h *Handler) SetEnvironments(store domain.EnvironmentStore) { h.environments = store }
+
+// SetRunApproval tells the handler who can ask an owner for a command.
+func (h *Handler) SetRunApproval(policy domain.RunApprovalPolicy) { h.runApproval = policy }
 
 func (h *Handler) SetSignupEnabledProvider(provider func() bool) { h.signupProvider = provider }
 
@@ -282,6 +289,7 @@ func (h *Handler) GetMe(c echo.Context) error {
 	if domain.ValidRole(principal.Role) {
 		me.Role = principal.Role
 		me.AuthMethod = "session"
+		me.RunRequests = h.runApproval.MayRequestRuns(principal)
 		if principal.APITokenID > 0 {
 			me.AuthMethod = "api_token"
 			me.TokenID = principal.APITokenID

@@ -70,7 +70,7 @@ type hostPrepareService interface {
 }
 
 type operationService interface {
-	ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)
+	ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID, roleMissingIn ...string) (*resource.Operation, error)
 	CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)
 	ExportOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.OperationExport, error)
 	FollowOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*service.FollowedOperation, error)
@@ -84,6 +84,11 @@ type operationService interface {
 	SubmitOperationForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,
 		expectTargetsHash string, request service.TaskRequest) (*resource.Operation, error)
 	TargetOutput(ctx context.Context, principal domain.Principal, id, hostID resource.ID, stream resource.OutputStream, from int64) (*resource.TargetOutput, error)
+}
+
+// submissionGate is the first check of a submission.
+type submissionGate interface {
+	MaySubmit(principal domain.Principal, request service.TaskRequest, template bool) error
 }
 
 type scheduleService interface {
@@ -234,6 +239,7 @@ type Handler struct {
 	groups         hostGroupService
 	preparations   hostPrepareService
 	operations     operationService
+	submissions    submissionGate
 	schedules      scheduleService
 	configurations configurationService
 	assignments    configAssignmentService
@@ -259,6 +265,7 @@ func NewHandler(application *service.ManagedResourceService) *Handler {
 		groups:         application.HostGroupService,
 		preparations:   application.HostPrepareService,
 		operations:     application.OperationService,
+		submissions:    application,
 		schedules:      application.ScheduleService,
 		configurations: application.ConfigurationService,
 		assignments:    application.ConfigAssignmentService,

@@ -62,7 +62,13 @@ const (
 	CodeFreshCodeRequired    = "fresh_code_required"
 	CodeFreshCodeNeedsFactor = "fresh_code_needs_second_factor"
 	CodeTooManyRequests      = "too_many_requests"
-	CodeUnavailable          = "unavailable"
+	// CodeRunRequestLimit: this person asked an owner for a run as often as they
+	// may (ADR-139 §8). 409 and not 429: waiting a few seconds does not help.
+	CodeRunRequestLimit = "run_request_limit"
+	// CodeAuthorRoleMissing: the approval does not name every environment where
+	// whoever started the run may not run commands. It goes on waiting.
+	CodeAuthorRoleMissing = "author_role_missing"
+	CodeUnavailable       = "unavailable"
 	// CodeDatabaseUnavailable: the server runs and cannot reach its database.
 	// Its 503 has Retry-After.
 	CodeDatabaseUnavailable = "database_unavailable"
@@ -177,6 +183,10 @@ const deletedByAge = "; finished work is deleted after its retention"
 // common maps errors shared by every API surface. Their messages are fixed
 // so internal details never leak.
 var common = []Mapping{
+	// Before the two below, which it also is: the message adds what the caller
+	// can do instead (ADR-139 §1).
+	{domain.ErrRunNotGranted, http.StatusForbidden, CodePermissionDenied, ""},
+	{domain.ErrRunRequestLimit, http.StatusConflict, CodeRunRequestLimit, ""},
 	// Before ErrPermissionDenied, which it also is: the message names the
 	// environments the caller lacks a role in (ADR-111 §4).
 	{domain.ErrEnvironmentRoleMissing, http.StatusForbidden, CodePermissionDenied, ""},
@@ -198,6 +208,10 @@ var common = []Mapping{
 	{resource.ErrNotPendingApproval, http.StatusConflict, CodeConflict, resource.ErrNotPendingApproval.Error()},
 	{resource.ErrApprovalExpired, http.StatusConflict, CodeConflict, resource.ErrApprovalExpired.Error()},
 	{resource.ErrSelfApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrSelfApproval.Error()},
+	{resource.ErrAuthorGone, http.StatusConflict, CodeConflict, resource.ErrAuthorGone.Error()},
+	{resource.ErrAuthorNotOwner, http.StatusConflict, CodeConflict, resource.ErrAuthorNotOwner.Error()},
+	// The message names the environments; only an owner gets this far.
+	{resource.ErrAuthorRoleMissing, http.StatusConflict, CodeAuthorRoleMissing, ""},
 	{resource.ErrNobodyCanApprove, http.StatusConflict, CodeConflict, resource.ErrNobodyCanApprove.Error()},
 	{resource.ErrPrepareNeedsApproval, http.StatusForbidden, CodePermissionDenied, resource.ErrPrepareNeedsApproval.Error()},
 	{domain.ErrOnlyOwnerWait, http.StatusForbidden, CodePermissionDenied, ""},
@@ -281,7 +295,7 @@ func FromError(c echo.Context, err error, mappings ...Mapping) error {
 	}
 	m := lookup(c, err, mappings)
 	if explain, ok := c.Get(refusalExplainer).(func(error) string); ok &&
-		(errors.Is(m.Target, domain.ErrPermissionDenied) || errors.Is(m.Target, domain.ErrEnvironmentRoleMissing)) {
+		(errors.Is(m.Target, domain.ErrPermissionDenied) || errors.Is(m.Target, domain.ErrEnvironmentRoleMissing) || errors.Is(m.Target, domain.ErrRunNotGranted)) {
 		if said := explain(err); said != "" {
 			m.Message += ". " + said
 		}

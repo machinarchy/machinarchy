@@ -20,6 +20,27 @@ Checks: read in the code (`internal/cli/target/target.go`, `internal/service/man
 
 Checks: each new test failed first, on SQLite and PostgreSQL 16 (the repeated request only on PostgreSQL). Lint and `make fmt` pass. With the race detector the tests of the touched packages pass on SQLite, and the forget and agent join tests on PostgreSQL; there all tests of store, bootstrap, service and jobs pass without it. Not run: the whole suite, a real agent process, e2e, HA.
 
+## 2027-01-02 — Three corrections in the docs of 125.7
+
+- Revoking an API token does not end its waiting runs: an owner can still start them, so reject them after a token leaked. The next approval of a rollout or workflow run that has begun is accepted after its author was removed, and it then pauses. Migration 69 can come after 70.
+- Affected: `docs/operator/execution.md`, the entry of 125.7 below, the status line of ADR-139.
+
+Checks: the tests of `docs`. That a missing version below the newest is applied was tried on PostgreSQL 16 with a temporary test, with 68 in the place of 69.
+
+## 2027-01-02 — The approval says how often a command can run (125.7)
+
+- Under the command of a run with retries, the web UI now says that a host that fails is tried again and how many times the command can run on each host. Only the CLI said it before.
+- Affected: `web/src/run/Approval.tsx`, `web/src/api.ts`.
+
+Checks: all web tests, type check and build pass; two tests are new. Seen on a real server: Approvals in the dark theme at 1280 px, the page of the run in the light theme at 390 px.
+
+## 2027-01-02 — A waiting config plan needs the author's missing role named too (125.7)
+
+- With `config.observe` in the approval program list, an owner could approve a waiting plan without naming where its author had lost the role. The exception of ADR-139 §6 now covers `config.apply` alone, which has a stricter check of its own.
+- Affected: `internal/service/run_requests.go`.
+
+Checks: `TestALostRoleHoldsAWaitingPlan` failed before the change and passes now, on SQLite and PostgreSQL. With the race detector on SQLite: `internal/service`, `internal/bootstrap` with the authorization matrix, `internal/domain`, `internal`, `docs`. Lint: 0 issues. Not run: the other Go packages, the rest of the suites on PostgreSQL.
+
 ## 2027-01-01 — Agents join with a join token (server half, roadmap 158.5a)
 
 - **Added:** a join token may name an access entry for agents. An agent that registers with it becomes a host with the environment, tags and entry of the token; host, agent, binding and audit events come in one transaction, and the limit holds for agents that join at once. Agents of today need no change.
@@ -38,6 +59,53 @@ Checks: each new test failed first. The full suite with the race detector passes
 - Affected: `docs/operator/upgrade-notes.md`, `docs/product/next.md`, `docs/design/README.md`.
 
 Checks: docs tests and `make fmt-check` pass; a comparison shows that the rows differ only in the release and the order. Not run: everything else, no code changed.
+
+## 2027-01-01 — Docs for asking without the right to run (125.7)
+
+- How it works, who sees what and the new checks at an approval: `docs/operator/execution.md`, the setting in `settings.md` and `.env.example`, what it opens up in `threat-model.md`, three upgrade notes. The user guide, the CLI pages, the CLI specification and the design parity page follow. ADR-139 is marked as implemented.
+
+Checks: the tests of `docs` (links, ADR index) pass.
+
+## 2027-01-01 — The web UI asks for a run, and an owner reads why (125.7)
+
+- Run window: where somebody may only look, the button reads **Ask for approval** and the foot says that they see whether it worked, not what it printed. Templates are not offered to who can only ask. Without the setting nothing changes.
+- The page of a run: the author sees the command, can cancel it and can **Ask again where it failed**.
+- Approvals and the page of a run: that the author may only look, and where, is the first line. **Approve run** sends these environments; after a 409 the new reason is shown. Requests of one person stand together, decided one by one.
+- Members says what a reader can do here. New lines under **What's new**.
+
+Checks: all 676 web tests, type check and build pass; 13 of the tests are new. Tried on a real server with SQLite in a browser, as reader and as owner: asking, approving, a role given and taken while the page was open, both refusals without the right list, removing the author, asking again. Run window, run page and Approvals in both themes at 1280 and 390 px; Members only light at 1280 px. The hosts there did not answer over SSH, so a run that succeeds was not seen.
+
+## 2027-01-01 — The CLI asks for a run and shows whose role is missing (125.7)
+
+- `run --ask-approval` asks where one may only look. `run ID --retry-failed` takes `--ask-approval` and `--reason`.
+- `run ID` and `--approve` say first that whoever asked may not run commands, and in which environments, also with `-q`. The approval sends back what was shown; if that changed, nothing starts. A command with unseen characters is pointed out.
+- `server init` and `server settings` know `MACHINARCHY_RUN_REQUESTS_ENABLED`; the advanced questions ask for it.
+
+Checks: see the entry "Somebody who may only look can ask for a run" of this day. The CLI was not tried by hand against a server.
+
+## 2027-01-01 — Removing a member cancels what of theirs waits (125.7, ADR-139 §6)
+
+- A waiting run survived the removal of its author, and an owner could still start it. Removing a member now cancels their runs, rollouts and workflow runs that wait for a decision and of which nothing has run, in the same transaction, each with an audit event and the reason `member_removed`. This holds with the setting off too. What has begun goes on by its own rules.
+- Affected: `internal/store/accounts`, `internal/store/resources`.
+
+Checks: see the entry "Somebody who may only look can ask for a run" of this day. `TestRemovingAMemberEndsWhatWaits` and `TestRolloutsAndWorkflowRunsOfARemovedMember` are new.
+
+## 2027-01-01 — An open stream of runs or hosts follows a change of rights (125.7)
+
+- A stream kept the rights its caller had when it was opened, for up to 20 seconds. Each step now resolves the session or API token again with its role in every environment. Lost rights end the output at the next step, and an ended session or a revoked token ends the stream.
+- Affected: `internal/transport/http/middleware/auth.go`, `internal/transport/http/v1/managedresource/events.go`.
+
+Checks: see the entry "Somebody who may only look can ask for a run" of this day. `TestAnOpenStreamLosesItsRights` is new.
+
+## 2027-01-01 — Somebody who may only look can ask for a run (125.7, ADR-139)
+
+- New permission `runs:request` and setting `MACHINARCHY_RUN_REQUESTS_ENABLED`, off by default. With it, a signed-in person without the right to run on a host can send a command with `askApproval`, and the whole run waits for an owner. Not with an API token, a template, a capability, an apply, a schedule or a workflow. Without `askApproval` the 403 names the way to ask.
+- At most 1,000 bytes and no unseen characters; 5 wait at once and 20 in 24 hours, then 409 `run_request_limit`. The author sees their command and whether it worked, never the output, and can cancel.
+- With and without the setting: whether the author of a waiting run may run is worked out again on each read (reason `role` with the environments) and at the approval. An approval names these environments in `roleMissingIn`, else 409 `author_role_missing`. An author who is no longer a member ends the run. A revoked token does not: the reason `role` names every environment of the run, and an owner can still start it. A task for owners only needs an author who still is one.
+- Migration 70 adds `operations.requested`. Number 69 is taken by 158.5a and can come later: each version that is not recorded is applied, also below the newest. The upgrade test now starts from 0.67.0. Approve and reject moved to `approval.go`, the approval part of a run to `operation_approval.go`.
+- Known limits: no message to the owner (phase 109), no templates. The security review in a fresh session is open.
+
+Checks: `make fmt`, lint (0 issues), all Go packages with the race detector on SQLite, among them the authorization matrix with the setting on and off; `internal/store` on PostgreSQL 16, and the tests of requests, approvals, removal and rights of `internal/service` and `internal/bootstrap` there; `make api-docs`, and `make api-compat` against 0.67.0. `make test-postgres` itself stopped at Go's limit of 10 minutes on a busy machine; its tests passed in parts with a longer limit. Not run: the end-to-end, HA and load tests against real hosts, the rest of those two packages on PostgreSQL.
 
 ## 2027-01-01 — Three tests that failed only in CI
 

@@ -8,6 +8,7 @@ import { Spinner } from "../components/Spinner";
 import { ago } from "../status";
 import { SAFE_COMMANDS, usedLately } from "./command";
 import { ParamField } from "./ParamField";
+import { useAsking } from "./asking";
 import { useCanRun } from "./shared";
 
 /** A template as it was picked. A revision published later changes nothing here. */
@@ -68,6 +69,8 @@ export function WhatToRun({
 }) {
   const id = useId();
   const canRun = useCanRun();
+  // Whoever only asks may ask for a command, never for a template.
+  const { canStart, onlyAsks } = useAsking();
   const { me } = useShell();
   const [active, setActive] = useState(-1);
   const section = useRef<HTMLElement>(null);
@@ -82,7 +85,7 @@ export function WhatToRun({
 
   const typed = text.trim().toLowerCase();
   const fits = (words = "") => words.toLowerCase().includes(typed);
-  const found = (templates.data ?? []).filter((t) => fits(t.name) || fits(t.description));
+  const found = (onlyAsks ? [] : (templates.data ?? [])).filter((t) => fits(t.name) || fits(t.description));
   const shown = found.slice(0, SHOWN);
   const open = list && !template && !loading;
   // Only those who may run may read what a template asks for.
@@ -93,7 +96,7 @@ export function WhatToRun({
   };
 
   // Among the newest runs of the workspace; without an answer there is no list.
-  const runs = useQuery({ queryKey: ["used-lately"], queryFn: () => api.runs(""), enabled: canRun });
+  const runs = useQuery({ queryKey: ["used-lately"], queryFn: () => api.runs(""), enabled: canStart });
   const lately = usedLately(runs.data?.items ?? [], me.id);
 
   const pick = (t: RunTemplate) => {
@@ -187,12 +190,12 @@ export function WhatToRun({
             data-autofocus
             className="mono"
             role="combobox"
-            aria-label="Command or template"
+            aria-label={onlyAsks ? "Command" : "Command or template"}
             aria-expanded={listed}
             aria-controls={`${id}-list`}
             aria-autocomplete="list"
             aria-activedescendant={listed && active >= 0 ? option(active) : undefined}
-            placeholder="Type a command, or find a template"
+            placeholder={onlyAsks ? "Type a command" : "Type a command, or find a template"}
             spellCheck={false}
             autoCapitalize="off"
             autoComplete="off"
@@ -242,7 +245,7 @@ export function WhatToRun({
         </div>
       )}
       {open && found.length > SHOWN && <p className="small muted">{found.length - SHOWN} more templates. Type a part of the name to find them.</p>}
-      {open && templates.error && (
+      {open && !onlyAsks && templates.error && (
         <p className="small attention-text">
           Couldn't load the templates: {templates.error.message}.{" "}
           <button type="button" className="run-change" onClick={() => void templates.refetch()}>

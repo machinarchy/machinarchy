@@ -16,6 +16,9 @@ type RunApprovalPolicy struct {
 	Programs []string
 	// TTL is how long a pending run waits before it is cancelled.
 	TTL time.Duration
+	// Requests lets people who may not run a command ask an owner for it
+	// (ADR-139). It is no rule: it holds nothing that could run before.
+	Requests bool
 }
 
 // Enabled reports whether any rule is on.

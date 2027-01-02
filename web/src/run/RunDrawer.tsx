@@ -9,6 +9,7 @@ import { environmentsOf, Where } from "../components/Where";
 import { useRunEvents } from "../live";
 import { compareHosts, hostState } from "../status";
 import { ApprovalBox, asksFirst, isBlocked } from "./ApprovalBox";
+import { asksForRole, useAsking } from "./asking";
 import { Careful } from "./Careful";
 import { caution } from "./caution";
 import { shellWord, splitCommand, type StartCommand } from "./command";
@@ -34,6 +35,7 @@ import {
   useSubmitRun,
 } from "./shared";
 import { runActive, shortRun } from "./states";
+import { visible } from "../visible";
 import { paramsOf, pin, revisionQuery, WhatToRun, type Picked } from "./WhatToRun";
 import { WhereToRun } from "./WhereToRun";
 
@@ -66,6 +68,7 @@ export function RunDrawer({
 }) {
   const { hosts, environment, environments } = useShell();
   const canRun = useCanRun();
+  const { canStart, mustAsk } = useAsking();
   const [hostIds, setHostIds] = useState(initialHostIds);
   const [text, setText] = useState(command ? command.argv.map(quote).join(" ") : "");
   const [template, setTemplate] = useState<Picked>();
@@ -149,7 +152,10 @@ export function RunDrawer({
     : { task: { name: "exec.run", input: { argv, detach: set.detach }, timeoutSeconds: set.timeout } };
 
   // Why the button is off, first things first.
-  const cannot = !argv[0]
+  const noTemplate = !!template && mustAsk(running);
+  const cannot = noTemplate
+    ? "Your role can look, not run. You can ask an owner for a command, but not for a template."
+    : !argv[0]
     ? template
       ? "The template is not loaded yet."
       : "Type a command, or pick one from the list."
@@ -176,14 +182,16 @@ export function RunDrawer({
                   : "";
 
   const rule = standard ? spec.targets : { include: running.map((h) => h.metadata.id) };
-  const forecast = useForecast(canRun && !cannot && !sent ? run : undefined, rule);
-  const asks = asksFirst(forecast, ask);
+  const forecast = useForecast(canStart && !cannot && !sent ? run : undefined, rule);
+  const role = canStart && asksForRole(forecast, mustAsk(running));
+  const asking = ask || role;
+  const asks = asksFirst(forecast, asking);
   const guard = useGuard(submit, running);
-  const ready = canRun && !cannot && !isBlocked(forecast) && !(guard.guarded.length > 0 && !confirmation.confirm.trim());
+  const ready = canStart && !cannot && !isBlocked(forecast) && !(guard.guarded.length > 0 && !confirmation.confirm.trim());
 
   // With --retry-failed the CLI picks the same hosts by itself; anything changed is said in full.
   const untouched =
-    asRetry && hostIds.length === retry.ids.length && how.seconds === retry.how.seconds && how.atOnce === retry.how.atOnce && how.watch === retry.how.watch && !reason.trim() && !ask;
+    asRetry && hostIds.length === retry.ids.length && how.seconds === retry.how.seconds && how.atOnce === retry.how.atOnce && how.watch === retry.how.watch && !reason.trim() && !asking;
   const names = quote(picked.map((h) => h.metadata.name).filter((_, i) => able.includes(picked[i])).join(",") || "HOST");
   const inFull = [
     "machinarchy run",
@@ -194,7 +202,7 @@ export function RunDrawer({
     targets.leftOut.length > 0 && "--skip-unsupported",
     set.chosen && `--concurrency ${set.chosen}`,
     reason.trim() && `--reason ${quote(reason.trim())}`,
-    ask && "--ask-approval",
+    asking && "--ask-approval",
     ...(template ? [] : ["--", ...(argv.length > 0 ? argv.map(quote) : ["PROGRAM"])]),
   ]
     .filter(Boolean)
@@ -219,7 +227,7 @@ export function RunDrawer({
         // Left out, the server takes the template's own number.
         ...(!template || set.chosen ? { concurrency: set.concurrency } : {}),
         ...reasonBody(reason),
-        ...(ask ? { askApproval: true } : {}),
+        ...(asking ? { askApproval: true } : {}),
         ...confirmation.body,
       },
       // The hosts may have changed since they were shown.
@@ -338,7 +346,7 @@ export function RunDrawer({
               <LeftOut targets={targets} count={running.length} picked={picked} />
             </WhereToRun>
 
-            <HowToRun how={how} onChange={setHow} usual={usual} hosts={running.length} open={open === "how"} onOpen={(yes) => setOpen(yes ? "how" : undefined)} />
+            <HowToRun how={how} onChange={setHow} usual={usual} hosts={running.length} withheld={role} open={open === "how"} onOpen={(yes) => setOpen(yes ? "how" : undefined)} />
             <div className="run-part">
               <ReasonField value={reason} onChange={setReason} />
             </div>
@@ -346,7 +354,7 @@ export function RunDrawer({
 
           <footer className="run-foot">
             <SubmitError submit={submit} />
-            {!canRun ? (
+            {!canStart ? (
               <p className="muted">{CANNOT_RUN}</p>
             ) : cannot ? (
               <p className="muted">{cannot}</p>
@@ -355,7 +363,7 @@ export function RunDrawer({
                 <span>Runs</span>
                 {argv.map((arg, i) => (
                   <span key={i} className={i === 0 ? "part first" : "part"}>
-                    {arg === "" ? "(empty)" : arg}
+                    {arg === "" ? "(empty)" : visible(arg)}
                   </span>
                 ))}
                 <span>
@@ -368,9 +376,9 @@ export function RunDrawer({
               {about && running.length > 0 && <Careful about={about} hosts={running.map((h) => h.metadata.name)} environments={where} />}
             </div>
             <ConfirmEnvironment guard={guard} confirmation={confirmation} />
-            <ApprovalBox forecast={forecast} ask={ask} onAsk={setAsk} onLeave={onClose} />
+            <ApprovalBox forecast={forecast} ask={ask} role={role} onAsk={setAsk} onLeave={onClose} />
             <div className="run-acts">
-              <CopyCli command={cli} disabled={!canRun || !!cannot} />
+              <CopyCli command={cli} disabled={!canStart || !!cannot} />
               <button type="button" className="btn btn-ghost" onClick={onClose}>
                 Cancel
               </button>

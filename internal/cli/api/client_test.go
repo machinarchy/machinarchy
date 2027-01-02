@@ -141,7 +141,7 @@ func TestEveryRequestCarriesAuthenticationAndStandardHeaders(t *testing.T) {
 		{"CancelOperation", func() error { _, err := client.CancelOperation(ctx, "o1"); return err }},
 		{"TargetOutput", func() error { _, err := client.TargetOutput(ctx, "o1", "h1", "stderr", 42); return err }},
 		{"ExportOperation", func() error { _, err := client.ExportOperation(ctx, "o1"); return err }},
-		{"ApproveOperation", func() error { _, err := client.ApproveOperation(ctx, "o1"); return err }},
+		{"ApproveOperation", func() error { _, err := client.ApproveOperation(ctx, "o1", nil); return err }},
 		{"RejectOperation", func() error { _, err := client.RejectOperation(ctx, "o1"); return err }},
 		{"ListEnvironments", func() error { _, err := client.ListEnvironments(ctx); return err }},
 		{"RuntimeConfig", func() error { _, err := client.RuntimeConfig(ctx); return err }},
@@ -1015,7 +1015,9 @@ func TestApprovalDecisionsArePostsToTheRunsApprovalPaths(t *testing.T) {
 	rec := &recorder{}
 	client := newClient(t, respond(rec, http.StatusOK, `{"id":"o1","status":{"state":"Queued","targets":[]}}`, nil))
 	for _, call := range []func() (*Operation, error){
-		func() (*Operation, error) { return client.ApproveOperation(context.Background(), "o1") },
+		func() (*Operation, error) {
+			return client.ApproveOperation(context.Background(), "o1", []string{"production"})
+		},
 		func() (*Operation, error) { return client.RejectOperation(context.Background(), "o1") },
 	} {
 		if op, err := call(); err != nil || op.ID != "o1" {
@@ -1026,6 +1028,9 @@ func TestApprovalDecisionsArePostsToTheRunsApprovalPaths(t *testing.T) {
 	if len(requests) != 2 || requests[0].Method != http.MethodPost || requests[0].RequestURI != "/api/v1/managed/operations/o1/approve" ||
 		requests[1].Method != http.MethodPost || requests[1].RequestURI != "/api/v1/managed/operations/o1/reject" {
 		t.Fatalf("requests = %+v", requests)
+	}
+	if body := strings.TrimSpace(string(requests[0].Body)); body != `{"roleMissingIn":["production"]}` || len(requests[1].Body) != 0 {
+		t.Errorf("sent %q and %q", body, requests[1].Body)
 	}
 }
 

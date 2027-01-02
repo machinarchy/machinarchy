@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router";
-import { api } from "../api";
+import { api, type OperationSummary } from "../api";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
@@ -170,8 +170,10 @@ export function Approvals() {
             <p className="small muted">Waiting for someone else to approve it.</p>
           </section>
         ))}
-      {!showMine && runsForYou.map((run) => (
-        <section key={run.id} className="card needs note approval" aria-label={`Run ${run.id}`}>
+      {!showMine && runsForYou.map((run, i) => (
+        <Fragment key={run.id}>
+        {run.requested && runsForYou[i - 1]?.createdBy?.userId !== run.createdBy?.userId && <Requests runs={runsForYou.filter((r) => r.requested && r.createdBy?.userId === run.createdBy?.userId)} />}
+        <section className="card needs note approval" aria-label={`Run ${run.id}`}>
           <p className="approval-label small">Run · waiting for you</p>
           <p>
             <span className="mono">{runTitle(run)}</span>{" "}
@@ -187,6 +189,7 @@ export function Approvals() {
             <Link to={`/runs/${run.id}`}>View details</Link>
           </p>
         </section>
+        </Fragment>
       ))}
       {!showMine && rolloutsForYou.map((rollout) => (
         <section key={rollout.id} className="card needs note approval" aria-label={`Rollout ${rollout.id}`}>
@@ -222,8 +225,20 @@ export function Approvals() {
   );
 }
 
+/** Many requests of one person are seen as such, and still decided one by one. */
+function Requests({ runs }: { runs: OperationSummary[] }) {
+  if (runs.length < 2) return null;
+  const name = runs[0].createdByName;
+  return (
+    <p className="small muted">
+      {runs.length} requests of {name ? <strong className="ink">{visible(name)}</strong> : "one person"}, who may not run them alone. You decide each one by itself.
+    </p>
+  );
+}
+
 function Held({ id, decision }: { id: string; decision: ReturnType<typeof useDecision> }) {
-  const query = useQuery({ queryKey: ["run", id], queryFn: () => api.run(id) });
+  // Whoever asked may lose the right to run it while it waits.
+  const query = useQuery({ queryKey: ["run", id], queryFn: () => api.run(id), refetchInterval: 10_000 });
   if (query.data) return <Approval operation={query.data} decision={decision} />;
   if (query.error) return <Failure title="Couldn't load this run" error={query.error} onRetry={() => void query.refetch()} />;
   return <Spinner size="sm" label="Loading run…" />;

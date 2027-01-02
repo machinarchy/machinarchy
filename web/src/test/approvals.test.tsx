@@ -101,6 +101,20 @@ test("an owner sees the command unambiguously and approves it", async () => {
   expect(posted).toEqual([`${RUN}/approve`]);
 });
 
+test("the owner reads how often a command can run on each host before they say yes", async () => {
+  const run = held(exec);
+  replies[RUN] = { ...run, spec: { ...run.spec, retry: { maxAttempts: 5, backoffSeconds: 5 } } };
+  mount();
+  expect(await (await card()).findByText("up to 5 times")).toBeInTheDocument();
+  expect((await card()).getByText(/A host that fails is tried again/)).toHaveTextContent("this can run up to 5 times on each host.");
+});
+
+test("a run without retries says nothing of them", async () => {
+  mount();
+  await (await card()).findByLabelText("What would run");
+  expect((await card()).queryByText(/tried again/)).toBeNull();
+});
+
 test("hosts prepare shows every line of every host before Approve", async () => {
   const run = held({
     name: "executor.prepare",

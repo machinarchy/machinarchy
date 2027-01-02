@@ -569,7 +569,7 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 		return nil, err
 	}
 	slog.Info("scheduled runs use this approval policy", "min_targets", r.runApproval.MinTargets,
-		"programs", r.runApproval.Programs, "ttl", r.runApproval.TTL)
+		"programs", r.runApproval.Programs, "ttl", r.runApproval.TTL, "people_may_ask", r.runApproval.Requests)
 	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Schedules: r.stores.Operations, Firer: managed,
 		Registerer: r.metrics, Logger: componentLogger("scheduler")})
 }
@@ -784,6 +784,7 @@ func (r *Runtime) NewAPIServer(
 		return nil, err
 	}
 	repositories := httpv1.Repositories{
+		RunApproval: r.runApproval,
 		Invitations: invitations,
 		Users:       r.stores.Users, Environments: r.stores.Environments, Access: r.stores.Access,
 		Sessions: r.stores.Sessions, SessionKeys: sessionKeys, SessionTTL: sessionTTL,

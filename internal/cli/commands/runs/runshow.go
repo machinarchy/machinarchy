@@ -139,6 +139,9 @@ func showRun(command *cobra.Command, f *cli.Factory, client api.Client, id strin
 	}
 	// Printed after the result, also when the run did not succeed.
 	defer shared.WriteRunAddress(command.Context(), f, client, op.ID)
+	if op.Requested && shared.TerminalOperationStates[op.Status.State] && printedNothing(op) && !f.Config().Quiet() {
+		defer shared.WriteLine(f.Streams.ErrOut, "\nWhoever asked for this run sees whether it worked, not what it printed.")
+	}
 	if err := shared.PrintAndExit(command, f, client, op, result); err != nil {
 		return err
 	}
@@ -155,6 +158,18 @@ func showRun(command *cobra.Command, f *cli.Factory, client api.Client, id strin
 	}
 
 	return nil
+}
+
+// printedNothing says that no output of any host came with the run: there was
+// none, or the caller may not see it.
+func printedNothing(op *api.Operation) bool {
+	for _, target := range op.Status.Targets {
+		if target.Result != nil && target.Result.Stdout+target.Result.Stderr != "" {
+			return false
+		}
+	}
+
+	return true
 }
 
 // writeDecision prints what ran, who asked and who decided, as far as the

@@ -27,6 +27,9 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 		return err
 	}
 	return s.inTx(ctx, "Operation creation", func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.checkRequest(ctx, tx, operation); err != nil {
+			return err
+		}
 		if err := s.lockTargets(ctx, tx, operation); err != nil {
 			return err
 		}
@@ -99,13 +102,13 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 	}
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operations (
 		id, workspace_id, task_name, state, revision, actor_user_id, actor_token_id, spec_encrypted,
-		cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, request_sealed, schedule_id, scheduled_for, owner_kind, owner_id, retry_of
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
+		cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, request_sealed, schedule_id, scheduled_for, owner_kind, owner_id, retry_of, requested
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
 		operation.Spec.Task.Name, string(operation.Status.State), operation.Revision, operation.CreatedBy.UserID,
 		operation.CreatedBy.APITokenID, sealed.spec, s.dialect.Bool(operation.Status.CancelAsked),
 		sealed.conditions, sqldialect.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt),
 		operation.IdempotencyKey, sealed.request, string(operation.ScheduleID), scheduledForText(operation.ScheduledFor),
-		operation.OwnerKind, string(operation.OwnerID), string(operation.Spec.RetryOf))
+		operation.OwnerKind, string(operation.OwnerID), string(operation.Spec.RetryOf), s.dialect.Bool(operation.Requested))
 	if err != nil {
 		if sqldialect.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", resource.ErrConflict, err)
@@ -138,6 +141,10 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 		// Who asked is the actor of the event.
 		if resource.AskedByChoice(operation.Spec.ApprovalReasons) {
 			details["approval_asked"] = "by_choice"
+		}
+		// Who had no right to run this asked an owner for it: say where.
+		if operation.Requested {
+			details["role_missing_in"] = environmentList(operation.RoleMissingIn)
 		}
 	}
 	if from := operation.Spec.Template; from != nil {

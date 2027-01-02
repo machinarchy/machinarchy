@@ -47,6 +47,9 @@ type Operation struct {
 	CreatedBy *OperationActor `json:"createdBy,omitempty" yaml:"createdBy,omitempty"`
 	Spec      OperationSpec   `json:"spec" yaml:"spec"`
 	Status    OperationStatus `json:"status" yaml:"status"`
+	// Requested says that whoever started it may not run it alone and asked an
+	// owner (ADR-139).
+	Requested bool `json:"requested,omitempty" yaml:"requested,omitempty"`
 	// IdempotencyKey echoes the key the Operation was submitted with.
 	IdempotencyKey string `json:"idempotencyKey,omitempty" yaml:"idempotencyKey,omitempty"`
 }
@@ -72,6 +75,8 @@ type ApprovalReason struct {
 	Code     string `json:"code" yaml:"code"`
 	Program  string `json:"program,omitempty" yaml:"program,omitempty"`
 	MoreThan int    `json:"moreThan,omitempty" yaml:"moreThan,omitempty"`
+	// Environments are where whoever asked may not run, with the code "role".
+	Environments []string `json:"environments,omitempty" yaml:"environments,omitempty"`
 }
 
 // OperationApproval is the approval record of a run that needed one.
@@ -247,9 +252,17 @@ func (c *HTTPClient) ExportOperation(ctx context.Context, id string) (json.RawMe
 }
 
 // ApproveOperation releases a run that waits for approval (ADR-066).
-func (c *HTTPClient) ApproveOperation(ctx context.Context, id string) (*Operation, error) {
+// roleMissingIn are the environments where whoever asked may not run, as the
+// owner was shown them: the server refuses when one is not among them (ADR-139).
+func (c *HTTPClient) ApproveOperation(ctx context.Context, id string, roleMissingIn []string) (*Operation, error) {
 	var op Operation
-	if err := c.request(ctx, http.MethodPost, managedPath("operations", id, "approve"), nil, &op); err != nil {
+	var input any
+	if len(roleMissingIn) > 0 {
+		input = struct {
+			RoleMissingIn []string `json:"roleMissingIn"`
+		}{roleMissingIn}
+	}
+	if err := c.request(ctx, http.MethodPost, managedPath("operations", id, "approve"), input, &op); err != nil {
 		return nil, err
 	}
 	return &op, nil
