@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.68.0](https://github.com/machinarchy/machinarchy/compare/v0.67.0...v0.68.0) (2027-01-02)
+
+
+### Features
+
+* let readers ask for a run and agents join with a join token ([#269](https://github.com/machinarchy/machinarchy/issues/269)) ([3186946](https://github.com/machinarchy/machinarchy/commit/3186946ea0c73f97ccc7cd8688f7a6da33c9aa46))
+
 ## [0.67.0](https://github.com/machinarchy/machinarchy/compare/v0.66.0...v0.67.0) (2027-01-01)
 
 
