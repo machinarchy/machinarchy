@@ -167,6 +167,32 @@ Checks: the docs tests pass. No product code changed, so no other tests were run
 
 Checks: the docs tests pass. No product code changed, so no other tests were run.
 
+## 2027-01-01 — ADR-142 and ADR-143 accepted
+
+- The owner accepted both and answered the nine open questions, each as recommended. A release key has to sign each agent release too; `sudo` stays without effect in programs that run over the agent.
+- ADR-142 is built first. Nothing is built yet, and the agent repository did not change.
+- Affected: both ADRs, the "Amended by" lines in ADR-075, ADR-081 and ADR-135, and the ADR index.
+
+Checks: docs tests (links, ADR index). No code, so no other tests were run.
+
+## 2027-01-01 — ADR-143 proposed: programs over the agent, as a user that the host names
+
+- New, for the owner to decide; nothing is built. A host with the agent would run programs and templates as one normal user. Root on the host names it in the allow list; the message has no user.
+- It says which users are refused, what a program inherits, and how a service of its own is protected, directive by directive. It also says what a stolen signing key could do then, alone and together with ADR-142.
+- Four questions are open. ADR-075 and ADR-081 name it as a proposed amendment.
+- Affected: `docs/adr/`. The agent repository would need the first part; nothing changed there.
+
+Checks: docs tests (links, ADR index). Nothing of the design was tried: no systemd, no real host.
+
+## 2027-01-01 — ADR-142 proposed: agents are updated from Machinarchy
+
+- New, for the owner to decide; nothing is built. An owner updates the agents of a few hosts first and then the rest, only where the host allows it, and only the difference is sent.
+- It asks for a second signature, made with a key that no server has: if the program came from the server with only the signing key behind it, a thief of that key would be root. It shows with times how a host is back on its old version within five minutes, and who puts the root service back.
+- Five questions are open. ADR-075 and ADR-135 name it as a proposed amendment.
+- Affected: `docs/adr/`. The agent repository would need the first part; nothing changed there.
+
+Checks: docs tests (links, ADR index). The sizes from 0.13.4 and 0.12.0 to 0.13.5 were made again from the tags with `zstd`. Nothing of the design was tried: no systemd, no real host.
+
 ## 2027-01-01 — Three tests that failed only in CI
 
 - The two tests of a slow download read through a 4 KiB receive buffer. Linux then sends a few bytes at a time, so the client was slow even while it read, and the server ended it rightly. The buffer is 64 KiB now.
